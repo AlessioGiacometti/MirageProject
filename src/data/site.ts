@@ -259,9 +259,12 @@ export const timelinePhotos = (e: Pick<SiteEvent, 'slug' | 'photos'>, home: Home
   return chosen ? chosen.filter((id) => e.photos.includes(id)) : spread(e.photos, 3)
 }
 
+/** VITE_SIGNUP=off chiude il form ovunque: si usa dove le iscrizioni non arriverebbero a nessuno (GitHub Pages) */
+const SIGNUP_OFF = import.meta.env.VITE_SIGNUP === 'off'
+
 /** Il form è aperto? */
 export const signupAvailable = (ev: ShownEvent | null, s: SignupSettings, now = new Date()) => {
-  if (!ev?.signupOpen || !ev.date || (!s.lista && !s.tavolo)) return false
+  if (SIGNUP_OFF || !ev?.signupOpen || !ev.date || (!s.lista && !s.tavolo)) return false
   const until = new Date(ev.signupUntil || `${ev.date}T${ev.doors || '23:59'}`)
   return now < until
 }

@@ -42,8 +42,9 @@ const driveFolder = (): Plugin => ({
   },
 })
 
-// Versione solo locale: nessuna pubblicazione configurata.
 export default defineConfig({
+  // su GitHub Pages il sito sta in una sottocartella: la passa .github/workflows/pages.yml
+  base: process.env.BASE_PATH || '/',
   plugins: [react(), driveFolder()],
   server: { port: 5183 },
 })
