@@ -1,38 +1,47 @@
-import AdminShell from '../components/AdminShell'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { canManage, currentRole } from '../data/admin'
 
-/** Cosa si potrà gestire. Ogni voce diventerà una pagina quando ci sarà il database */
-const SECTIONS = [
-  { title: 'Serate', text: 'Crea e modifica le serate: nome, data, orari, location, prevendita, link alle foto. Pubblica o nascondi, apri e chiudi le iscrizioni.' },
-  { title: 'Location', text: 'Nome, indirizzo, città e link alla mappa dei posti dove si fanno le serate.' },
-  { title: 'Line-up', text: 'Artisti e ordine dei set di ogni serata.' },
-  { title: 'Foto', text: 'Sincronizza le foto da Drive, nascondi quelle da non mostrare, scegli la copertina di ogni serata.' },
-  { title: 'Home', text: "Foto dell'apertura e le sei foto sul tavolo, con posizione e rotazione." },
-  { title: 'Impostazioni', text: 'Link social, email di contatto e testi fissi del sito.' },
+const BASE = '/admin/contenuti'
+const TABS = [
+  { to: 'serate', label: 'Serate' },
+  { to: 'home', label: 'Home' },
+  { to: 'impostazioni', label: 'Impostazioni' },
 ]
 
-/** Gestione contenuti: solo password ADMIN */
+/**
+ * Cornice di Gestione contenuti (solo password ADMIN): le schede restano in
+ * alto e sotto cambia la pagina. La pillola è quella delle "Swipe Tabs" di
+ * KokonutUI (MIT, @dorianbaffier), la stessa del form di iscrizione.
+ */
 export default function AdminContent() {
-  if (!canManage(currentRole())) {
-    return (
-      <AdminShell title="Gestione contenuti">
-        <p className="admin__empty">Per gestire i contenuti serve la password admin.</p>
-      </AdminShell>
-    )
-  }
+  const { pathname } = useLocation()
+  const at = Math.max(0, TABS.findIndex((t) => pathname.startsWith(`${BASE}/${t.to}`)))
+  const n = TABS.length
+  // un solo "indietro": dalla serata all'elenco, dalle schede all'area riservata
+  const up = pathname.startsWith(`${BASE}/serate/`) ? { to: `${BASE}/serate`, label: 'Tutte le serate' } : { to: '/admin', label: 'Area riservata' }
+  const clip = `inset(4px calc(${((n - 1 - at) / n) * 100}% + 4px) 4px calc(${(at / n) * 100}% + 4px) round 99px)`
 
   return (
-    <AdminShell title="Gestione contenuti">
-      <p className="admin__note">Queste sezioni arrivano insieme al database. Per ora i contenuti si cambiano nei file in <code>src/data/</code>.</p>
-      <ul className="admin__sections">
-        {SECTIONS.map((s) => (
-          <li key={s.title}>
-            <b>{s.title}</b>
-            <p>{s.text}</p>
-            <small>In arrivo</small>
-          </li>
-        ))}
-      </ul>
-    </AdminShell>
+    <div className="admin cms">
+      <meta name="robots" content="noindex, nofollow" />
+      {canManage(currentRole()) ? (
+        <>
+          <div className="cms__bar">
+            <Link to={up.to} className="cms__up"><span aria-hidden="true">←</span> {up.label}</Link>
+            <nav className="switch cms__tabs" aria-label="Gestione contenuti" style={{ '--n': n } as React.CSSProperties}>
+              {TABS.map((t, i) => (
+                <Link key={t.to} to={`${BASE}/${t.to}`} aria-current={i === at ? 'page' : undefined}>{t.label}</Link>
+              ))}
+              <div className="switch__on" aria-hidden="true" style={{ clipPath: clip }}>
+                {TABS.map((t) => <span key={t.to}>{t.label}</span>)}
+              </div>
+            </nav>
+          </div>
+          <Outlet />
+        </>
+      ) : (
+        <p className="admin__empty">Per questa pagina serve la password admin.</p>
+      )}
+    </div>
   )
 }

@@ -1,70 +1,57 @@
-import { Link } from 'react-router-dom'
-import DriveImg from '../components/DriveImg'
-import { longDate, pick, shortDate } from '../data/events'
+import DotField from '../components/DotField'
+import Pulse from '../components/Pulse'
 import SignupForm from '../components/SignupForm'
-import { nextEvent as ev, signupAvailable, socials } from '../data/nextEvent'
+import { dayMonth, longDate } from '../data/events'
+import { lineupText, signupAvailable, useSite, useView } from '../data/site'
 
 export default function NextEventPage() {
-  const signup = signupAvailable(ev)
-  return (
-    <>
-      <div className="next">
-        <DriveImg className="next__photo" id={pick('2026-11-26-qubo-bubble-lemonade', 82)} width={1600} loading="eager" />
-        <div className="next__body">
-          <p className="next__label">Prossima serata</p>
-          <h1>{ev.date ? shortDate(ev.date) : 'Data in arrivo'}</h1>
+  const { settings } = useSite()
+  const ev = useView().next
+  const signup = signupAvailable(ev, settings.signup)
+  const place = ev?.place
+  const address = [place?.address, place?.city].filter(Boolean).join(', ')
+  const lineup = ev ? lineupText(ev.lineup) : ''
+  const hours = ev && [ev.doors && `Apertura ${ev.doors}`, ev.ends && `fine ${ev.ends}`].filter(Boolean).join(', ')
 
-          {ev.date ? (
-            <dl className="next__facts">
-              <div>
-                <dt>Quando</dt>
-                <dd>{longDate(ev.date)}{ev.doors && `, apertura ${ev.doors}`}</dd>
-              </div>
-              <div>
-                <dt>Dove</dt>
-                <dd>{ev.venue ?? 'Location in arrivo'}{ev.address && <small>{ev.address}</small>}</dd>
-              </div>
-              {ev.lineup.length > 0 && (
-                <div>
-                  <dt>Line-up</dt>
-                  <dd>{ev.lineup.join(', ')}</dd>
-                </div>
-              )}
-              {ev.info && (
-                <div>
-                  <dt>Info</dt>
-                  <dd>{ev.info}</dd>
-                </div>
-              )}
-            </dl>
-          ) : (
-            <p className="next__wait">
-              Stiamo chiudendo data e location della prossima serata.{' '}
-              {socials.instagram ? (
-                <>Seguici su <a href={socials.instagram} target="_blank" rel="noreferrer">Instagram</a> per saperlo per primo.</>
+  return (
+    <div className="night">
+      <DotField />
+      <header className="night__text">
+        <p className="night__label">Prossima serata</p>
+        {ev?.date ? (
+          <>
+            <h1>{dayMonth(ev.date)}<span>{ev.venue || 'Location in arrivo'}</span></h1>
+            <p className="night__when">{longDate(ev.date)}{hours && <><br />{hours}</>}</p>
+            {address && (
+              <p>{place?.mapsUrl ? <a href={place.mapsUrl} target="_blank" rel="noreferrer">{address}</a> : address}</p>
+            )}
+            {lineup && <p className="night__lineup">{lineup}</p>}
+            {ev.info && <p className="night__info">{ev.info}</p>}
+            {ev.ticketUrl && <a className="night__ticket" href={ev.ticketUrl} target="_blank" rel="noreferrer">Compra il biglietto</a>}
+          </>
+        ) : (
+          <>
+            <h1>Data in arrivo</h1>
+            <p className="night__info">
+              Stiamo chiudendo data e location.{' '}
+              {settings.instagram ? (
+                <>Seguici su <a href={settings.instagram} target="_blank" rel="noreferrer">Instagram</a> per saperlo per primo.</>
               ) : (
                 'Torna presto su questa pagina.'
               )}
             </p>
-          )}
+          </>
+        )}
+      </header>
 
-          <div className="next__actions">
-            {signup && <a className="btn btn--main" href="#iscrizione">Iscriviti</a>}
-            {ev.ticketUrl && <a className="btn btn--main" href={ev.ticketUrl} target="_blank" rel="noreferrer">Compra il biglietto</a>}
-            <Link className="btn" to="/eventi">Guarda le serate passate</Link>
-          </div>
-        </div>
-      </div>
+      <Pulse className="night__pulse" />
 
-      {signup && (
-        <section className="signup" id="iscrizione" aria-labelledby="signup-title">
-          <div className="signup__intro">
-            <h2 id="signup-title">Mettiti<br />in lista</h2>
-            <p>Lasciaci i tuoi dati e dicci come vieni. Ti scriviamo noi con i dettagli della serata.</p>
-          </div>
+      {signup && ev && (
+        <section className="night__form" id="iscrizione" aria-labelledby="signup-title">
+          <h2 id="signup-title">Mettiti in lista</h2>
           <SignupForm event={ev} />
         </section>
       )}
-    </>
+    </div>
   )
 }

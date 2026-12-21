@@ -1,165 +1,122 @@
-import { useState, type FormEvent } from 'react'
-import { SIGNUP, type NextEvent } from '../data/nextEvent'
+import { useEffect, useState, type FormEvent } from 'react'
+import SignupReceipt from './SignupReceipt'
+import ModeSwitch from './signup/ModeSwitch'
+import PeoplePicker from './signup/PeoplePicker'
+import SendButton, { type SendStatus } from './signup/SendButton'
+import TextField from './signup/TextField'
+import { useSite, type ShownEvent } from '../data/site'
 import { partySize, submitRegistration, type Guest, type Registration } from '../data/registrations'
 
 type Mode = Registration['mode']
-type Status = { kind: 'idle' | 'sending' } | { kind: 'done'; name: string; mode: Mode; size: number } | { kind: 'error'; message: string }
+type Done = { name: string; mode: Mode; size: number }
 
-const pad = (n: number) => String(n).padStart(2, '0')
+/** Il tempo di vedere la spunta prima che il form lasci il posto alla ricevuta */
+const CHEER = 800
 
-function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
-  return (
-    <div className="stepper" role="group" aria-label={label}>
-      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= min} aria-label="Una persona in meno">−</button>
-      <output aria-live="polite">{value}</output>
-      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label="Una persona in più">+</button>
-    </div>
-  )
-}
-
-export default function SignupForm({ event }: { event: NextEvent }) {
-  const [status, setStatus] = useState<Status>({ kind: 'idle' })
-  const [mode, setMode] = useState<Mode>('lista')
-  const [listSize, setListSize] = useState(SIGNUP.list.min)
-  const [tableSize, setTableSize] = useState(4)
+/** Regole del form (Lista/Tavolo, quante persone, nomi sì/no): Admin > Impostazioni */
+export default function SignupForm({ event }: { event: ShownEvent }) {
+  const rules = useSite().settings.signup
+  const both = rules.lista && rules.tavolo
+  const [status, setStatus] = useState<SendStatus>('idle')
+  const [error, setError] = useState('')
+  const [done, setDone] = useState<Done | null>(null)
+  const [chosen, setMode] = useState<Mode>('lista')
+  const mode: Mode = both ? chosen : rules.lista ? 'lista' : 'tavolo'
+  const [listSize, setListSize] = useState(1)
+  const [tableSize, setTableSize] = useState(Math.max(rules.tableMin, Math.min(4, rules.tableMax)))
+  const [me, setMe] = useState({ firstName: '', lastName: '' })
   // tenuti tutti, così se riduci e poi riaumenti i nomi già scritti restano
-  const [guests, setGuests] = useState<Guest[]>(() => Array.from({ length: SIGNUP.list.max - 1 }, () => ({ firstName: '', lastName: '' })))
+  const [guests, setGuests] = useState<Guest[]>(() => Array.from({ length: 49 }, () => ({ firstName: '', lastName: '' })))
+
+  // il form sparisce e la pagina si accorcia: si torna alla conferma, che altrimenti finisce fuori vista
+  useEffect(() => {
+    if (done) document.getElementById('iscrizione')?.scrollIntoView()
+  }, [done])
 
   const setGuest = (i: number, field: keyof Guest, value: string) =>
     setGuests((g) => g.map((x, j) => (j === i ? { ...x, [field]: value } : x)))
 
-  const size = mode === 'lista' ? listSize : tableSize
+  const list = Math.min(listSize, rules.listMax)
+  const table = Math.min(Math.max(tableSize, rules.tableMin), rules.tableMax)
+  const size = mode === 'lista' ? list : table
+  const askNames = mode === 'lista' && rules.guestNames && list > 1
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const f = new FormData(e.currentTarget)
+    if (status === 'pending' || status === 'success') return
+    const form = e.currentTarget
+    // ogni campo sbagliato mostra il suo motivo; si va sul primo
+    if (!form.checkValidity()) return form.querySelector<HTMLInputElement>('input:invalid')?.focus()
+
+    const f = new FormData(form)
     const text = (k: string) => String(f.get(k) ?? '').trim()
 
     // campo nascosto anti-spam: se è compilato è un bot, fingiamo che sia andata bene
-    if (text('website')) return setStatus({ kind: 'done', name: '', mode, size })
+    if (text('website')) return setDone({ name: '', mode, size })
 
-    const base = { eventSlug: event.slug, firstName: text('firstName'), lastName: text('lastName'), phone: text('phone'), email: text('email') }
+    const base = { eventSlug: event.slug, firstName: me.firstName.trim(), lastName: me.lastName.trim(), email: text('email') }
     const registration: Registration =
       mode === 'lista'
-        ? { ...base, mode, guests: guests.slice(0, listSize - 1).map((g) => ({ firstName: g.firstName.trim(), lastName: g.lastName.trim() })) }
-        : { ...base, mode, tableName: text('tableName'), tableSize }
+        ? rules.guestNames
+          ? { ...base, mode, guests: guests.slice(0, list - 1).map((g) => ({ firstName: g.firstName.trim(), lastName: g.lastName.trim() })) }
+          : { ...base, mode, guests: [], size: list }
+        : { ...base, mode, tableName: text('tableName'), tableSize: table }
 
-    setStatus({ kind: 'sending' })
+    setStatus('pending')
+    setError('')
     const result = await submitRegistration(registration)
-    setStatus(result.ok ? { kind: 'done', name: base.firstName, mode, size: partySize(registration) } : { kind: 'error', message: result.error })
+    if (!result.ok) {
+      setStatus('error')
+      return setError(result.error)
+    }
+    setStatus('success')
+    setTimeout(() => setDone({ name: base.firstName, mode, size: partySize(registration) }), CHEER)
   }
 
-  if (status.kind === 'done') {
-    return (
-      <div className="signup__done" role="status">
-        <p className="signup__big">Ci sei{status.name && `, ${status.name}`}.</p>
-        <p>
-          {status.mode === 'lista'
-            ? status.size === 1 ? 'Sei in lista.' : `Siete in lista in ${status.size}.`
-            : `Richiesta tavolo per ${status.size} persone ricevuta.`}{' '}
-          Ti scriveremo per confermare.
-        </p>
-      </div>
-    )
-  }
-
-  const sending = status.kind === 'sending'
+  if (done) return <SignupReceipt event={event} {...done} />
 
   return (
-    <form className="signup__form" onSubmit={onSubmit}>
-      <fieldset className="signup__step">
-        <legend><span>01</span>Chi sei</legend>
-        <div className="signup__grid">
-          <label className="field">
-            <span>Nome</span>
-            <input name="firstName" required autoComplete="given-name" />
-          </label>
-          <label className="field">
-            <span>Cognome</span>
-            <input name="lastName" required autoComplete="family-name" />
-          </label>
-          <label className="field">
-            <span>Cellulare</span>
-            <input name="phone" type="tel" required autoComplete="tel" inputMode="tel" pattern="[0-9 +().\-]{6,}" title="Un numero di cellulare valido" />
-          </label>
-          <label className="field">
-            <span>Email</span>
-            <input name="email" type="email" required autoComplete="email" />
-          </label>
-        </div>
-      </fieldset>
+    <form className="sf" onSubmit={onSubmit} noValidate>
+      {both && (
+        <ModeSwitch
+          label="Come vieni"
+          name="mode"
+          value={mode}
+          options={[{ value: 'lista', label: 'Lista' }, { value: 'tavolo', label: 'Tavolo' }]}
+          onChange={setMode}
+        />
+      )}
 
-      <fieldset className="signup__step">
-        <legend><span>02</span>Come vieni</legend>
-        <div className="choice">
-          <label>
-            <input type="radio" name="mode" value="lista" checked={mode === 'lista'} onChange={() => setMode('lista')} />
-            <b>Lista</b>
-            <small>Nome in lista all'ingresso, da 1 a {SIGNUP.list.max} persone</small>
-          </label>
-          <label>
-            <input type="radio" name="mode" value="tavolo" checked={mode === 'tavolo'} onChange={() => setMode('tavolo')} />
-            <b>Tavolo</b>
-            <small>Un tavolo riservato per il tuo gruppo</small>
-          </label>
-        </div>
-      </fieldset>
+      {mode === 'lista'
+        ? rules.listMax > 1 && <PeoplePicker key="lista" label="Quanti siete" value={list} min={1} max={rules.listMax} onChange={setListSize} />
+        : <PeoplePicker key="tavolo" label="Quanti sarete" value={table} min={rules.tableMin} max={rules.tableMax} onChange={setTableSize} />}
 
-      {mode === 'lista' ? (
-        <fieldset className="signup__step">
-          <legend><span>03</span>Quanti siete in lista</legend>
-          <div className="signup__count">
-            <Stepper label="Persone in lista" value={listSize} min={SIGNUP.list.min} max={SIGNUP.list.max} onChange={setListSize} />
-            <p>{listSize === 1 ? 'Solo tu' : `Tu e altre ${listSize - 1} ${listSize === 2 ? 'persona' : 'persone'}`}</p>
-          </div>
-          {listSize > 1 && (
-            <ol className="guests">
-              {guests.slice(0, listSize - 1).map((g, i) => (
-                <li key={i}>
-                  <span className="guests__n" aria-hidden="true">{pad(i + 2)}</span>
-                  <label className="field">
-                    <span>Nome</span>
-                    <input value={g.firstName} onChange={(e) => setGuest(i, 'firstName', e.target.value)} required aria-label={`Nome della persona ${i + 2}`} />
-                  </label>
-                  <label className="field">
-                    <span>Cognome</span>
-                    <input value={g.lastName} onChange={(e) => setGuest(i, 'lastName', e.target.value)} required aria-label={`Cognome della persona ${i + 2}`} />
-                  </label>
-                </li>
-              ))}
-            </ol>
-          )}
-        </fieldset>
-      ) : (
-        <fieldset className="signup__step">
-          <legend><span>03</span>Il tuo tavolo</legend>
-          <div className="signup__grid">
-            <label className="field">
-              <span>Nome del tavolo</span>
-              <input name="tableName" required maxLength={40} placeholder="es. Compleanno di Giulia" />
-            </label>
-            <div className="field">
-              <span>Quanti sarete</span>
-              <div className="signup__count">
-                <Stepper label="Persone al tavolo" value={tableSize} min={SIGNUP.table.min} max={SIGNUP.table.max} onChange={setTableSize} />
-                <p>persone, te compreso</p>
-              </div>
+      <div className="sf__grid">
+        <TextField label="Nome" hint="Scrivi il tuo nome" name="firstName" required autoComplete="given-name" value={me.firstName} onChange={(e) => setMe({ ...me, firstName: e.target.value })} />
+        <TextField label="Cognome" hint="Scrivi il cognome" name="lastName" required autoComplete="family-name" value={me.lastName} onChange={(e) => setMe({ ...me, lastName: e.target.value })} />
+        <TextField label="Email" hint="Email non valida" name="email" type="email" required autoComplete="email" />
+      </div>
+
+      {mode === 'tavolo' && <TextField label="Nome del tavolo" hint="Dai un nome al tavolo" name="tableName" required maxLength={40} placeholder="es. Compleanno di Giulia" />}
+
+      {askNames && (
+        <fieldset className="sf__guests">
+          <legend>Chi viene con te</legend>
+          {guests.slice(0, list - 1).map((g, i) => (
+            <div key={i} className="sf__grid">
+              <TextField label={`Nome ${i + 2}`} hint="Manca il nome" autoComplete="off" value={g.firstName} onChange={(e) => setGuest(i, 'firstName', e.target.value)} required />
+              <TextField label={`Cognome ${i + 2}`} hint="Manca il cognome" autoComplete="off" value={g.lastName} onChange={(e) => setGuest(i, 'lastName', e.target.value)} required />
             </div>
-          </div>
+          ))}
         </fieldset>
       )}
 
       {/* anti-spam: invisibile alle persone, i bot lo compilano */}
-      <input className="signup__trap" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+      <input className="sf__trap" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
 
-      {status.kind === 'error' && <p className="signup__error" role="alert">{status.message}</p>}
-
-      <div className="signup__submit">
-        <button className="btn btn--main" type="submit" disabled={sending}>
-          {sending ? 'Invio…' : mode === 'lista' ? 'Mettimi in lista' : 'Richiedi il tavolo'}
-        </button>
-        <p>{size} {size === 1 ? 'persona' : 'persone'} - Inviando accetti l'informativa privacy.</p>
-      </div>
+      {error && <p className="sf__error" role="alert">{error}</p>}
+      <SendButton status={status}>{mode === 'lista' ? 'Mettimi in lista' : 'Richiedi il tavolo'}</SendButton>
+      <p className="sf__privacy">Inviando accetti l'informativa privacy.</p>
     </form>
   )
 }

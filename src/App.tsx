@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
 import Home from './pages/Home'
@@ -10,6 +10,10 @@ import NotFound from './pages/NotFound'
 import AdminHome from './pages/AdminHome'
 import AdminLists from './pages/AdminLists'
 import AdminContent from './pages/AdminContent'
+import AdminEvents from './pages/AdminEvents'
+import AdminEventEdit from './pages/AdminEventEdit'
+import AdminHomeEdit from './pages/AdminHomeEdit'
+import AdminSettings from './pages/AdminSettings'
 
 const SCROLL_KEY = 'mirage:scroll'
 /** Dove eri arrivato su ogni passo della cronologia (chiave = location.key) */
@@ -76,6 +80,7 @@ function ScrollManager() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
   return (
     <>
       <ScrollManager />
@@ -89,11 +94,18 @@ export default function App() {
           <Route path="/prossimo-evento" element={<NextEventPage />} />
           <Route path="/admin" element={<AdminHome />} />
           <Route path="/admin/liste" element={<AdminLists />} />
-          <Route path="/admin/contenuti" element={<AdminContent />} />
+          <Route path="/admin/contenuti" element={<AdminContent />}>
+            <Route index element={<Navigate to="serate" replace />} />
+            <Route path="serate" element={<AdminEvents />} />
+            <Route path="serate/:slug" element={<AdminEventEdit />} />
+            <Route path="home" element={<AdminHomeEdit />} />
+            <Route path="impostazioni" element={<AdminSettings />} />
+          </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <Footer />
+      {/* dove si lavora il piè di pagina è solo ingombro */}
+      {!pathname.startsWith('/admin/') && <Footer />}
     </>
   )
 }

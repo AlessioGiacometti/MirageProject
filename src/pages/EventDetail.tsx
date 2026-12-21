@@ -5,19 +5,22 @@ import DriveImg from '../components/DriveImg'
 import Gallery from '../components/Gallery'
 import Lightbox from '../components/Lightbox'
 import NotFound from './NotFound'
-import { findEvent, longDate, pastEvents, shortDate } from '../data/events'
+import { longDate, shortDate } from '../data/events'
+import { lineupText, useView } from '../data/site'
 
 export default function EventDetail() {
   const { slug } = useParams()
-  const event = findEvent(slug)
+  const { past, findPast } = useView()
+  const event = findPast(slug)
   const [open, setOpen] = useState<number | null>(null)
   if (!event) return <NotFound />
 
-  const i = pastEvents.indexOf(event)
+  const i = past.indexOf(event)
   const others = [
-    { label: 'Serata precedente', event: pastEvents[i + 1] },
-    { label: 'Serata successiva', event: pastEvents[i - 1] },
+    { label: 'Serata precedente', event: past[i + 1] },
+    { label: 'Serata successiva', event: past[i - 1] },
   ]
+  const lineup = lineupText(event.lineup)
 
   return (
     <article className="detail" key={event.slug}>
@@ -27,13 +30,14 @@ export default function EventDetail() {
           <h1>{event.name}</h1>
           <p className="detail__date">{shortDate(event.date)}</p>
           <p className="detail__meta">
-            {event.venue}, {longDate(event.date)}. {event.photos.length} foto.
+            {event.venue && `${event.venue}, `}{longDate(event.date)}. {event.photos.length} foto.
+            {lineup && <><br />Line-up: {lineup}.</>}
           </p>
           {event.driveUrl && (
             <a className="btn" href={event.driveUrl} target="_blank" rel="noreferrer">Scarica da Google Drive</a>
           )}
         </div>
-        {event.coverId && <DriveImg className="detail__cover" id={event.coverId} width={1400} loading="eager" />}
+        {event.cover && <DriveImg className="detail__cover" id={event.cover} width={1400} loading="eager" />}
       </header>
 
       <Gallery photos={event.photos} onOpen={setOpen} cols={[3, 6]} />
@@ -42,7 +46,7 @@ export default function EventDetail() {
         {others.map(({ label, event: e }) =>
           e ? (
             <Link key={label} to={`/eventi/${e.slug}`} className="pager__link">
-              {e.coverId && <DriveImg id={e.coverId} width={640} />}
+              {e.cover && <DriveImg id={e.cover} width={640} />}
               <span className="pager__text">
                 <span>{label}</span>
                 <strong>{e.name}</strong>

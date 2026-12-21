@@ -1,27 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DriveImg from './DriveImg'
-import { dayMonth, pastEvents, shortDate, spread, venues } from '../data/events'
+import { dayMonth, shortDate } from '../data/events'
+import { timelinePhotos, useSite, useView } from '../data/site'
 import { reducedMotion } from '../hooks'
-
-const PER_EVENT = 3
-const nights = [...pastEvents].reverse()
-// foto coricate su Drive: qui non si leggono, al loro posto entra quella vicina
-const SIDEWAYS = new Set(['1Y2MhZZjvjsxAN9Ua_DxUF-CixlaHZu56'])
-const upright = (e: (typeof nights)[number]) => ({ ...e, photos: e.photos.filter((id) => !SIDEWAYS.has(id)) })
-const items = nights.flatMap((e, night) => spread(upright(e), PER_EVENT).map((id, i) => ({ id, e, night, first: i === 0 })))
 
 /**
  * Linea temporale: le foto delle serate sul righello, in ordine di data.
  * Si scorre trascinando o con i pulsanti; la serata in lettura si accende.
+ * Quali foto: Admin > Gestione contenuti > Home.
  */
 export default function Timeline() {
+  const { home } = useSite()
+  const { past, venues } = useView()
+  const nights = useMemo(() => [...past].reverse(), [past])
+  const items = useMemo(
+    () => nights.flatMap((e, night) => timelinePhotos(e, home).map((id, i) => ({ id, e, night, first: i === 0 }))),
+    [nights, home],
+  )
+
   const track = useRef<HTMLUListElement>(null)
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null)
   const [active, setActive] = useState(0)
+  const now = nights[Math.min(active, nights.length - 1)]
 
   useEffect(() => {
-    const el = track.current!
+    const el = track.current
+    if (!el || !items.length) return
     const on = () => {
       const max = Math.max(1, el.scrollWidth - el.clientWidth)
       // il punto di lettura va da sinistra a destra insieme allo scorrimento, così anche gli estremi si attivano
@@ -31,7 +36,9 @@ export default function Timeline() {
     }
     el.addEventListener('scroll', on, { passive: true })
     return () => el.removeEventListener('scroll', on)
-  }, [])
+  }, [items])
+
+  if (!items.length || !now) return <span id="inizio" />
 
   const goTo = (night: number) => {
     const el = track.current!
@@ -68,7 +75,7 @@ export default function Timeline() {
         onDragStart={(e) => e.preventDefault()}
       >
         {items.map(({ id, e, night, first }) => (
-          <li key={id} className="ruler__item" data-active={night === active}>
+          <li key={`${e.slug}-${id}`} className="ruler__item" data-active={night === active}>
             <Link
               to={`/eventi/${e.slug}`}
               aria-label={`${e.name}, ${e.venue}, ${dayMonth(e.date)}`}
@@ -83,9 +90,9 @@ export default function Timeline() {
       </ul>
 
       <div className="timeline__controls">
-        <p className="timeline__now">{dayMonth(nights[active].date)}<span>{nights[active].name}, {nights[active].venue}</span></p>
+        <p className="timeline__now">{dayMonth(now.date)}<span>{now.name}, {now.venue}</span></p>
         <button type="button" className="btn" onClick={() => goTo(active - 1)} disabled={active === 0}>Serata prima</button>
-        <button type="button" className="btn" onClick={() => goTo(active + 1)} disabled={active === nights.length - 1}>Serata dopo</button>
+        <button type="button" className="btn" onClick={() => goTo(active + 1)} disabled={active >= nights.length - 1}>Serata dopo</button>
       </div>
     </section>
   )

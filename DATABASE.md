@@ -1,7 +1,9 @@
 # Database del sito: cosa ci va
 
 Promemoria per quando il sito passerà sul VPS con un database dedicato.
-Oggi i dati stanno nel codice (`src/data/`); qui sotto cosa spostare nel DB e come.
+Oggi i contenuti partono da `src/data/defaults.ts` e si modificano da /admin/contenuti,
+che li salva nel browser (`src/data/site.ts`). Qui sotto cosa spostare nel DB e come.
+La forma dei dati in `site.ts` (SiteContent) è già quella delle tabelle qui sotto.
 
 Proposta: SQLite (un file solo sul VPS, backup = copia del file) + una piccola API
 in Node davanti. Lo schema funziona anche su Postgres con poche modifiche.
@@ -9,8 +11,8 @@ in Node davanti. Lo schema funziona anche su Postgres con poche modifiche.
 
 ## 1. Eventi
 
-Oggi: `src/data/events.ts` (passati) e `src/data/nextEvent.ts` (prossimo).
-Nel DB diventano una sola tabella: "passato" o "futuro" si ricava dalla data.
+Oggi: una sola lista (`events` in `site.ts`): "passata" o "in arrivo" si ricava
+dalla data, la prossima è la prima pubblicata in arrivo. Nel DB è la tabella events.
 
 Per ogni evento:
 - slug (es. 2026-11-26-qubo-bubble-lemonade), usato nell'URL
@@ -36,7 +38,6 @@ Nella pagina del prossimo evento un form di iscrizione
 (`src/components/SignupForm.tsx`). Ogni iscrizione salva:
 - evento
 - nome e cognome
-- cellulare
 - email
 - come partecipa: LISTA oppure TAVOLO
 - se LISTA: quante persone in tutto, da 1 a 10 (chi si iscrive compreso);
@@ -59,7 +60,8 @@ Attenzione:
 
 ## 3. Impostazioni generali
 
-Oggi: `socials` in `src/data/nextEvent.ts`.
+Oggi: `settings` in `site.ts`, si cambiano da Admin > Impostazioni (anche le
+regole del form: lista/tavolo sì/no, persone min/max, nomi degli accompagnatori).
 Nel DB: tabella chiave → valore.
 - link Instagram, TikTok, eventuali altri social
 - email di contatto
@@ -68,9 +70,8 @@ Nel DB: tabella chiave → valore.
 
 ## 4. Scelte editoriali
 
-Oggi: scritte a mano nel codice, indicando le foto per NUMERO (posizione nella
-cartella). Se Drive cambia l'ordine delle foto, puntano alla foto sbagliata.
-Nel DB vanno indicate per ID della foto.
+Oggi: `home` in `site.ts`, si cambiano da Admin > Home. Le foto sono già
+indicate per ID Drive (non per numero), come andranno nel DB.
 
 - foto dell'hero in home (oggi in `src/pages/Home.tsx`)
 - le 6 foto "sul tavolo" in home, ciascuna con posizione x/y, larghezza e
@@ -136,7 +137,6 @@ CREATE TABLE registrations (
   event_id       INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   first_name     TEXT NOT NULL,
   last_name      TEXT NOT NULL,
-  phone          TEXT NOT NULL,
   email          TEXT NOT NULL,
   mode           TEXT NOT NULL CHECK (mode IN ('lista', 'tavolo')),
   party_size     INTEGER NOT NULL,       -- persone totali, chi si iscrive compreso
@@ -192,8 +192,17 @@ Le pagine:
 - /admin            scelta tra le due sezioni
 - /admin/liste      LISTE EVENTI: iscrizioni per serata con totali, ricerca,
                     esportazione per Excel (LETTURA e ADMIN), eliminazione (solo ADMIN)
-- /admin/contenuti  GESTIONE CONTENUTI (solo ADMIN): oggi solo l'elenco delle
-                    sezioni, che arriveranno con il database
+- /admin/contenuti  GESTIONE CONTENUTI (solo ADMIN): schede, si apre su Serate
+    /admin/contenuti/serate        elenco, nuova serata, modifica (data, orari,
+                                   location, line-up, cartella Drive, copertina,
+                                   iscrizioni, bozza/pubblicata)
+    /admin/contenuti/home          foto di apertura, foto sul tavolo,
+                                   linea del tempo
+    /admin/contenuti/impostazioni  social, email, regole del form, copia JSON
+
+Foto da Drive: il browser non può leggere una cartella Drive, lo fa il server.
+Oggi c'è GET /api/drive-folder?id=... solo nel server di test (vite.config.ts);
+sul VPS va rifatta nell'API (stesso codice di scripts/fetch-photos.mjs).
 
 Oggi l'area è aperta: si raggiunge dal link "Area riservata" nel footer, non ha
 password e chi entra è sempre ADMIN (`currentRole()` in `src/data/admin.ts`).

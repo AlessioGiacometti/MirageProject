@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import AdminShell from '../components/AdminShell'
-import EventDonut, { type Slice } from '../components/admin/EventDonut'
-import RingCarousel from '../components/admin/RingCarousel'
+import { Link } from 'react-router-dom'
+import HoldButton from '../components/admin/HoldButton'
+import { useStack } from '../components/admin/useStack'
+import ModeSwitch from '../components/signup/ModeSwitch'
 import { canManage, currentRole } from '../data/admin'
-import { ADMIN_EVENTS as EVENTS, type AdminEvent } from '../data/adminEvents'
-import { shortDate } from '../data/events'
+import { adminEvents, type AdminEvent } from '../data/adminEvents'
+import { longDate, shortDate } from '../data/events'
 import {
   deleteRegistration,
   getRegistrations,
@@ -13,42 +14,23 @@ import {
   type Registration,
   type StoredRegistration,
 } from '../data/registrations'
+import { useView } from '../data/site'
 
-const stampFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const stamp = (iso: string) => stampFmt.format(new Date(iso))
+const stampFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
-const totals = (list: StoredRegistration[]) => {
-  const lists = list.filter((r) => r.mode === 'lista')
-  const tables = list.filter((r) => r.mode === 'tavolo')
-  const people = (l: StoredRegistration[]) => l.reduce((n, r) => n + partySize(r), 0)
-  return { count: list.length, listPeople: people(lists), tables: tables.length, tablePeople: people(tables), all: people(list) }
-}
-
-/** Gli spicchi del donut: chi si è iscritto in lista, chi ha portato, chi sta ai tavoli */
-const slicesOf = (list: StoredRegistration[]): Slice[] => {
-  let refs = 0
-  let guests = 0
-  let tables = 0
-  for (const r of list) {
-    if (r.mode === 'lista') {
-      refs += 1
-      guests += r.guests.length
-    } else tables += r.tableSize
-  }
-  return [
-    { name: 'In lista', amount: refs, hue: '#ff5a1f' },
-    { name: 'Accompagnatori', amount: guests, hue: '#ffb08a' },
-    { name: 'Ai tavoli', amount: tables, hue: '#f0ebe1' },
-  ]
-}
+const people = (l: StoredRegistration[]) => l.reduce((n, r) => n + partySize(r), 0)
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const summary = (l: StoredRegistration[]) =>
+  l.length ? `${count(l.length, 'iscrizione', 'iscrizioni')}, ${count(people(l), 'persona', 'persone')}` : 'Nessuna iscrizione'
 
 /** Una riga per persona: si apre in Excel (separatore ; e BOM per gli accenti) */
 function exportCsv(event: AdminEvent, list: StoredRegistration[]) {
-  const head = ['Tipo', 'Tavolo', 'Nome', 'Cognome', 'Referente', 'Cellulare', 'Email', 'Iscritto il']
+  const head = ['Tipo', 'Tavolo', 'Persone', 'Nome', 'Cognome', 'Referente', 'Email', 'Iscritto il']
   const rows = list.flatMap((r) => {
     const ref = `${r.firstName} ${r.lastName}`
-    const own = [r.mode, r.mode === 'tavolo' ? `${r.tableName} (${r.tableSize})` : '', r.firstName, r.lastName, '', r.phone, r.email, r.createdAt]
-    const guests = r.mode === 'lista' ? r.guests.map((g) => ['lista', '', g.firstName, g.lastName, ref, '', '', r.createdAt]) : []
+    // il totale sta solo sulla riga di chi si è iscritto: la colonna si può sommare
+    const own = [r.mode, r.mode === 'tavolo' ? r.tableName : '', String(partySize(r)), r.firstName, r.lastName, '', r.email, r.createdAt]
+    const guests = r.mode === 'lista' ? r.guests.map((g) => ['lista', '', '', g.firstName, g.lastName, ref, '', r.createdAt]) : []
     return [own, ...guests]
   })
   const cell = (v: string) => `"${v.replaceAll('"', '""')}"`
@@ -62,131 +44,168 @@ function exportCsv(event: AdminEvent, list: StoredRegistration[]) {
 
 // eventSlug viene sostituito con la serata selezionata
 const SAMPLE: Registration[] = [
-  { eventSlug: '', firstName: 'Giulia', lastName: 'Rossi', phone: '333 111 2233', email: 'giulia@example.com', mode: 'lista', guests: [{ firstName: 'Marta', lastName: 'Bianchi' }, { firstName: 'Luca', lastName: 'Verdi' }] },
-  { eventSlug: '', firstName: 'Marco', lastName: 'Neri', phone: '347 555 6677', email: 'marco@example.com', mode: 'tavolo', tableName: 'Compleanno di Marco', tableSize: 8 },
-  { eventSlug: '', firstName: 'Sara', lastName: 'Gallo', phone: '320 999 0011', email: 'sara@example.com', mode: 'lista', guests: [] },
+  { eventSlug: '', firstName: 'Giulia', lastName: 'Rossi', email: 'giulia@example.com', mode: 'lista', guests: [{ firstName: 'Marta', lastName: 'Bianchi' }, { firstName: 'Luca', lastName: 'Verdi' }] },
+  { eventSlug: '', firstName: 'Marco', lastName: 'Neri', email: 'marco@example.com', mode: 'tavolo', tableName: 'Compleanno di Marco', tableSize: 8 },
+  { eventSlug: '', firstName: 'Sara', lastName: 'Gallo', email: 'sara@example.com', mode: 'lista', guests: [] },
 ]
 
-/** Liste eventi: iscrizioni di tutte le serate. Password LETTURA o ADMIN; eliminare solo ADMIN */
+/**
+ * Liste eventi: iscrizioni di tutte le serate. Password LETTURA o ADMIN;
+ * eliminare solo ADMIN. Stesso schema di Gestione contenuti: righe con le
+ * serate, accanto (o al loro posto, sul telefono) la lista di quella scelta.
+ */
 export default function AdminLists() {
-  const manage = canManage(currentRole())
+  const view = useView()
+  const events = useMemo(() => adminEvents(view), [view])
   const [all, setAll] = useState<StoredRegistration[] | null>(null)
-  const [index, setIndex] = useState(0)
-  const [query, setQuery] = useState('')
-
   const load = useCallback(() => getRegistrations().then(setAll), [])
   useEffect(() => {
     load()
   }, [load])
 
-  const bySlug = useMemo(() => {
-    const m = new Map<string, StoredRegistration[]>()
-    for (const r of all ?? []) m.set(r.eventSlug, [...(m.get(r.eventSlug) ?? []), r])
-    return m
-  }, [all])
+  const { root, opened, current, open, close } = useStack<HTMLDivElement>('serata', events.map((e) => e.slug))
+  const event = events.find((e) => e.slug === current)
+  const of = (slug: string) => (all ?? []).filter((r) => r.eventSlug === slug)
 
-  const event = EVENTS[index]
-  const selected = event?.slug ?? ''
-  const regs = bySlug.get(selected) ?? []
-  const detail = (e: AdminEvent) => {
-    const n = totals(bySlug.get(e.slug) ?? [])
-    return n.count ? `${n.count} iscrizioni - ${n.all} persone` : 'nessuna iscrizione'
-  }
-  const q = query.trim().toLowerCase()
-  const shown = q
-    ? regs.filter((r) =>
-        [r.firstName, r.lastName, r.email, r.phone, r.mode === 'tavolo' ? r.tableName : '', ...(r.mode === 'lista' ? r.guests.flatMap((g) => [g.firstName, g.lastName]) : [])]
-          .join(' ')
-          .toLowerCase()
-          .includes(q),
-      )
-    : regs
-  const t = totals(regs)
+  const group = (label: string, list: AdminEvent[]) =>
+    list.length > 0 && (
+      <section>
+        <h2 className="rows__label">{label}</h2>
+        <ul className="rows">
+          {list.map((e) => (
+            <li key={e.slug}>
+              <button type="button" data-row={e.slug} aria-current={e.slug === current} onClick={() => open(e.slug)}>
+                <b>{e.venue ?? e.name} <span>{e.date ? shortDate(e.date) : 'data in arrivo'}</span></b>
+                <small>{all ? summary(of(e.slug)) : 'Carico…'}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
 
-  async function remove(r: StoredRegistration) {
-    if (!confirm(`Eliminare l'iscrizione di ${r.firstName} ${r.lastName}?`)) return
-    await deleteRegistration(r.id)
-    load()
+  return (
+    <div className="admin cms">
+      <title>Liste eventi - Area riservata - Mirage</title>
+      <meta name="robots" content="noindex, nofollow" />
+      <Link to="/admin" className="cms__up"><span aria-hidden="true">←</span> Area riservata</Link>
+      <div className="cms__title"><h1>Liste eventi</h1></div>
+
+      {event ? (
+        <div className="editor" ref={root} data-open={!!opened}>
+          <div className="editor__list">
+            {group('In arrivo', events.filter((e) => e.upcoming))}
+            {group('Passate', events.filter((e) => !e.upcoming))}
+          </div>
+          <div className="editor__panes">
+            {/* key: cambiando serata ricerca e filtro ripartono da zero */}
+            <EventList key={event.slug} event={event} regs={all && of(event.slug)} onBack={close} onChange={load} />
+          </div>
+        </div>
+      ) : (
+        <p className="admin__empty">Ancora nessuna serata pubblicata.</p>
+      )}
+    </div>
+  )
+}
+
+type Filter = 'tutti' | 'lista' | 'tavolo'
+
+function EventList({ event, regs, onBack, onChange }: { event: AdminEvent; regs: StoredRegistration[] | null; onBack: () => void; onChange: () => void }) {
+  const manage = canManage(currentRole())
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('tutti')
+  const [adding, setAdding] = useState(false)
+
+  const list = regs ?? []
+  const byMode = (m: Filter) => (m === 'tutti' ? list : list.filter((r) => r.mode === m))
+  // ogni parola cercata deve esserci: "rossi giulia" trova Giulia Rossi
+  const words = query.trim().toLowerCase().split(/\s+/)
+  const found = (r: StoredRegistration) => {
+    const text = [r.firstName, r.lastName, r.email, ...(r.mode === 'tavolo' ? [r.tableName] : r.guests.flatMap((g) => [g.firstName, g.lastName]))].join(' ').toLowerCase()
+    return words.every((w) => text.includes(w))
   }
+  const shown = byMode(filter).filter(found)
 
   async function addSamples() {
-    await Promise.all(SAMPLE.map((s) => submitRegistration({ ...s, eventSlug: selected })))
-    load()
+    setAdding(true)
+    await Promise.all(SAMPLE.map((s) => submitRegistration({ ...s, eventSlug: event.slug })))
+    onChange()
   }
 
   return (
-    <AdminShell title="Liste eventi">
+    <section className="pane" data-pane={event.slug} aria-label={`Iscrizioni ${event.venue ?? event.name}`}>
+      <header className="pane__head">
+        <button type="button" className="pane__back" onClick={onBack} aria-label="Torna all'elenco delle serate">←</button>
+        <div>
+          <h2>{event.venue ?? event.name}</h2>
+          <p className="ed__hint">{[event.venue && event.name, event.date ? longDate(event.date) : 'Data in arrivo'].filter(Boolean).join(', ')}</p>
+        </div>
+      </header>
 
-      <div className="admin__carousel">
-        <RingCarousel events={EVENTS} index={index} onIndex={setIndex} detail={detail} />
-      </div>
-
-        <section className="admin__panel">
-          {event && (
-            <>
-              <div className="admin__title">
-                <h2>{event.venue ?? event.name}</h2>
-                <p>{[event.name, event.date && shortDate(event.date), `${t.count} iscrizioni`].filter(Boolean).join(' - ')}</p>
-              </div>
-
-              <div className="admin__body">
-                {/* key: cambiando serata il donut riparte e gli spicchi ricadono nell'anello */}
-                <EventDonut key={`${selected}:${regs.length}`} title="Persone" slices={slicesOf(regs)} />
-                <div className="admin__main">
-
-              <div className="admin__tools">
-                <label className="field admin__search">
-                  <span>Cerca</span>
-                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="nome, email, tavolo…" />
-                </label>
-                <button type="button" className="btn" disabled={!regs.length} onClick={() => exportCsv(event, regs)}>Esporta per Excel</button>
-                {manage && !regs.length && event.upcoming && (
-                  <button type="button" className="btn" onClick={addSamples}>Aggiungi iscrizioni di prova</button>
-                )}
-              </div>
-
-              {all === null ? (
-                <p className="admin__empty">Carico…</p>
-              ) : !regs.length ? (
-                <p className="admin__empty">
-                  {event.upcoming ? 'Ancora nessuna iscrizione per questa serata.' : 'Per questa serata il form non esisteva: nessuna iscrizione.'}
-                </p>
-              ) : !shown.length ? (
-                <p className="admin__empty">Nessun risultato per “{query}”.</p>
-              ) : (
-                <ul className="admin__list">
-                  {shown.map((r) => (
-                    <li key={r.id}>
-                      <div className="admin__who">
-                        <span className="admin__mode" data-mode={r.mode}>{r.mode === 'lista' ? 'Lista' : 'Tavolo'}</span>
-                        <b>{r.firstName} {r.lastName}</b>
-                        <span className="admin__size">{partySize(r)} {partySize(r) === 1 ? 'persona' : 'persone'}</span>
-                      </div>
-                      <p className="admin__contacts">
-                        <a href={`tel:${r.phone.replace(/\s/g, '')}`}>{r.phone}</a>
-                        <a href={`mailto:${r.email}`}>{r.email}</a>
-                        <span>{stamp(r.createdAt)}</span>
-                      </p>
-                      {r.mode === 'tavolo' && <p className="admin__extra">Tavolo “{r.tableName}”</p>}
-                      {r.mode === 'lista' && r.guests.length > 0 && (
-                        <ol className="admin__extra">
-                          {r.guests.map((g, i) => <li key={i}>{g.firstName} {g.lastName}</li>)}
-                        </ol>
-                      )}
-                      {manage && (
-                        <button type="button" className="admin__delete" onClick={() => remove(r)} aria-label={`Elimina l'iscrizione di ${r.firstName} ${r.lastName}`}>
-                          Elimina
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-                </div>
-              </div>
-            </>
+      {!regs ? (
+        <p className="admin__empty">Carico…</p>
+      ) : !list.length ? (
+        <div className="regs__none">
+          <p>{event.upcoming ? 'Ancora nessuna iscrizione per questa serata.' : 'Per questa serata non ci sono iscrizioni.'}</p>
+          {manage && event.upcoming && (
+            <button type="button" className="btn" disabled={adding} onClick={addSamples}>{adding ? 'Aggiungo…' : 'Aggiungi iscrizioni di prova'}</button>
           )}
-        </section>
-    </AdminShell>
+        </div>
+      ) : (
+        <div className="regs">
+          {/* il filtro fa anche da riepilogo: i numeri sono persone, non iscrizioni */}
+          <ModeSwitch<Filter>
+            label="Chi mostrare, con il numero di persone"
+            name="filtro"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'tutti', label: `Tutti ${people(list)}` },
+              { value: 'lista', label: `Lista ${people(byMode('lista'))}` },
+              { value: 'tavolo', label: `Tavoli ${people(byMode('tavolo'))}` },
+            ]}
+          />
+          <label className="field">
+            <span>Cerca</span>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="nome, email o tavolo" />
+          </label>
+          <div className="regs__bar">
+            <p role="status">{summary(shown)}</p>
+            <button type="button" className="btn" onClick={() => exportCsv(event, list)}>Esporta per Excel</button>
+          </div>
+
+          {shown.length ? (
+            <ul className="regs__list">
+              {shown.map((r) => <li key={r.id}><Entry r={r} onDelete={manage ? () => deleteRegistration(r.id).then(onChange) : undefined} /></li>)}
+            </ul>
+          ) : (
+            <p className="admin__empty">{query.trim() ? `Nessun risultato per “${query.trim()}”.` : filter === 'lista' ? 'Nessuno in lista.' : 'Nessun tavolo.'}</p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Un'iscrizione: da chiusa dice chi viene e in quanti, aperta i contatti */
+function Entry({ r, onDelete }: { r: StoredRegistration; onDelete?: () => void }) {
+  const n = partySize(r)
+  const unnamed = r.mode === 'lista' && !r.guests.length && n > 1
+  return (
+    <details className="fold reg">
+      <summary>
+        <b>{r.firstName} {r.lastName}</b>
+        <small data-mode={r.mode}>
+          {r.mode === 'tavolo' ? `Tavolo ${r.tableName}` : r.guests.length ? `con ${r.guests.map((g) => `${g.firstName} ${g.lastName}`).join(', ')}` : unnamed ? 'In lista, nomi non richiesti' : 'In lista'}
+        </small>
+        <span className="reg__n">{n}<span className="sr-only"> {n === 1 ? 'persona' : 'persone'}</span></span>
+      </summary>
+      <div className="reg__more">
+        <a href={`mailto:${r.email}`}>{r.email}</a>
+        <p className="ed__hint">Iscrizione del {stampFmt.format(new Date(r.createdAt))}</p>
+        {onDelete && <HoldButton onHold={onDelete}>Tieni premuto per eliminare</HoldButton>}
+      </div>
+    </details>
   )
 }

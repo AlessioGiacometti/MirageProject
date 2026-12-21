@@ -8,7 +8,7 @@
 .car-track:focus-visible { box-shadow: 0 0 0 2px var(--orange); }
 .car-slot { position: absolute; left: 50%; top: 52%; transform-origin: center; }
 .car-float { width: 100%; height: 100%; perspective: 760px; animation: car-bob 5s ease-in-out infinite; }
-.car-card { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--placeholder) center / cover no-repeat; box-shadow: 0 12px 28px -10px rgb(0 0 0 / 0.6); filter: grayscale(1) brightness(0.75); transition: filter 0.4s; }
+.car-card { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--placeholder) center / cover no-repeat; box-shadow: 0 12px 28px -10px rgb(0 0 0 / 0.6); filter: brightness(0.75); transition: filter 0.4s; }
 .car-slot[data-front='true'] .car-card { filter: none; }
 .car-sheen { position: absolute; inset: 0; display: block; pointer-events: none; }
 

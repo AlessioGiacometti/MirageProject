@@ -9,15 +9,15 @@ export type Registration = {
   eventSlug: string
   firstName: string
   lastName: string
-  phone: string
   email: string
 } & (
-  | { mode: 'lista'; guests: Guest[] }
+  /** size: persone in lista quando i nomi degli accompagnatori non si chiedono */
+  | { mode: 'lista'; guests: Guest[]; size?: number }
   | { mode: 'tavolo'; tableName: string; tableSize: number }
 )
 
 /** Persone totali, chi si iscrive compreso */
-export const partySize = (r: Registration) => (r.mode === 'lista' ? r.guests.length + 1 : r.tableSize)
+export const partySize = (r: Registration) => (r.mode === 'lista' ? (r.size ?? r.guests.length + 1) : r.tableSize)
 
 export type SignupResult = { ok: true } | { ok: false; error: string }
 
