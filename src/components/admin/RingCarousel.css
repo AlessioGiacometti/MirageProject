@@ -1,0 +1,26 @@
+/* Carosello B (Bencho "Carousel"): tre movimenti su tre elementi annidati, una
+   trasformazione ciascuno. Lo slot = dove sta sull'anello (scritto dal JS),
+   il float = l'ondeggiare (keyframes), la card = l'inclinazione (molle). */
+.ring__frame { position: relative; }
+.car { position: absolute; top: 0; left: 50%; transform-origin: top center; }
+.car-track { position: absolute; inset: 0; touch-action: pan-y; cursor: grab; outline: none; }
+.car-track[data-held='true'] { cursor: grabbing; }
+.car-track:focus-visible { box-shadow: 0 0 0 2px var(--orange); }
+.car-slot { position: absolute; left: 50%; top: 52%; transform-origin: center; }
+.car-float { width: 100%; height: 100%; perspective: 760px; animation: car-bob 5s ease-in-out infinite; }
+.car-card { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--placeholder) center / cover no-repeat; box-shadow: 0 12px 28px -10px rgb(0 0 0 / 0.6); filter: grayscale(1) brightness(0.75); transition: filter 0.4s; }
+.car-slot[data-front='true'] .car-card { filter: none; }
+.car-sheen { position: absolute; inset: 0; display: block; pointer-events: none; }
+
+.ring__badge { position: absolute; top: 10px; left: 10px; padding: 2px 8px; background: var(--orange); color: var(--black); font-size: 0.6875rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.ring__label { position: absolute; inset: auto 0 0; display: grid; gap: 2px; padding: 40px 14px 14px; background: linear-gradient(transparent, rgb(13 12 11 / 0.85)); pointer-events: none; }
+.ring__label b { font: 400 1.7rem/1 var(--serif); color: var(--bone); }
+.car-slot[data-front='true'] .ring__label b { color: var(--orange); }
+.ring__label small { color: var(--bone); font-size: 0.75rem; opacity: 0.8; }
+
+
+@keyframes car-bob {
+  0%, 100% { transform: translateY(calc(var(--lift, 4px) * -1)) rotate(calc(var(--sway, 1deg) * -1)); }
+  50% { transform: translateY(var(--lift, 4px)) rotate(var(--sway, 1deg)); }
+}
+@media (prefers-reduced-motion: reduce) { .car-float { animation: none; } }

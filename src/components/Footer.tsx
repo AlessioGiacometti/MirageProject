@@ -14,6 +14,7 @@ export default function Footer() {
         {socials.instagram && <li><a href={socials.instagram} target="_blank" rel="noreferrer">Instagram</a></li>}
         {socials.tiktok && <li><a href={socials.tiktok} target="_blank" rel="noreferrer">TikTok</a></li>}
         <li>© {YEAR} Mirage</li>
+        <li><Link to="/admin" className="footer__admin">Area riservata</Link></li>
       </ul>
     </footer>
   )

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import BackLink from '../components/BackLink'
 import DriveImg from '../components/DriveImg'
 import Gallery from '../components/Gallery'
 import Lightbox from '../components/Lightbox'
@@ -22,7 +23,7 @@ export default function EventDetail() {
     <article className="detail" key={event.slug}>
       <header className="detail__head">
         <div className="detail__text">
-          <Link to="/eventi" className="detail__back">Tutte le serate</Link>
+          <BackLink to="/eventi">Tutte le serate</BackLink>
           <h1>{event.name}</h1>
           <p className="detail__date">{shortDate(event.date)}</p>
           <p className="detail__meta">

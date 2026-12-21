@@ -32,6 +32,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .lightbox__controls button { min-height: 44px; padding: 0 12px; border: 1px solid currentColor; border-radius: var(--btn-radius, 0); }
 .lightbox__controls .lightbox__close { background: #ff5a1f; border-color: #ff5a1f; color: #160a05; }
 
+/* i link dentro la pagina (#ancora) scorrono invece di saltare */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

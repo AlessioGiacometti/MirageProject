@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
 import Home from './pages/Home'
@@ -7,19 +7,78 @@ import Events from './pages/Events'
 import EventDetail from './pages/EventDetail'
 import NextEventPage from './pages/NextEvent'
 import NotFound from './pages/NotFound'
+import AdminHome from './pages/AdminHome'
+import AdminLists from './pages/AdminLists'
+import AdminContent from './pages/AdminContent'
 
-function ScrollToTop() {
-  const { pathname } = useLocation()
+const SCROLL_KEY = 'mirage:scroll'
+/** Dove eri arrivato su ogni passo della cronologia (chiave = location.key) */
+const positions = new Map<string, number>(JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? '[]'))
+
+/**
+ * Posizione della pagina quando si naviga:
+ * - pagina nuova (link): si riparte dall'alto, subito, senza "scivolare";
+ *   se il link punta a una sezione (/pagina#sezione) ci si arriva scorrendo
+ * - indietro / avanti (gesto del telefono, tasto del browser): si torna
+ *   esattamente dov'eri
+ * - #sezione nella stessa pagina: lo fa il CSS (scroll-behavior in base.css)
+ */
+function ScrollManager() {
+  const { key, pathname, hash } = useLocation()
+  const type = useNavigationType()
+  const current = useRef(key)
+  const lastPath = useRef<string | null>(null)
+
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+    history.scrollRestoration = 'manual'
+    let raf = 0
+    const save = () => {
+      raf ||= requestAnimationFrame(() => {
+        raf = 0
+        positions.set(current.current, scrollY)
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify([...positions].slice(-50)))
+      })
+    }
+    addEventListener('scroll', save, { passive: true })
+    return () => {
+      cancelAnimationFrame(raf)
+      removeEventListener('scroll', save)
+    }
+  }, [])
+
+  // layout effect: gira prima che il browser disegni la pagina nuova
+  useLayoutEffect(() => {
+    current.current = key
+    const samePage = lastPath.current === pathname
+    lastPath.current = pathname
+    if (samePage) return
+
+    const saved = positions.get(key)
+    if (type === 'POP' && saved !== undefined) {
+      // la pagina può non essere ancora alta abbastanza (immagini): riprova per mezzo secondo
+      let tries = 0
+      let raf = 0
+      const go = () => {
+        scrollTo({ top: saved, behavior: 'instant' })
+        if (Math.abs(scrollY - saved) > 2 && ++tries < 30) raf = requestAnimationFrame(go)
+      }
+      go()
+      return () => cancelAnimationFrame(raf)
+    }
+
+    scrollTo({ top: 0, behavior: 'instant' })
+    if (!hash) return
+    const t = setTimeout(() => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView(), 50)
+    return () => clearTimeout(t)
+  }, [key, pathname, hash, type])
+
   return null
 }
 
 export default function App() {
   return (
     <>
-      <ScrollToTop />
+      <ScrollManager />
       <a className="skip" href="#main">Vai al contenuto</a>
       <Nav />
       <main id="main">
@@ -28,6 +87,9 @@ export default function App() {
           <Route path="/eventi" element={<Events />} />
           <Route path="/eventi/:slug" element={<EventDetail />} />
           <Route path="/prossimo-evento" element={<NextEventPage />} />
+          <Route path="/admin" element={<AdminHome />} />
+          <Route path="/admin/liste" element={<AdminLists />} />
+          <Route path="/admin/contenuti" element={<AdminContent />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

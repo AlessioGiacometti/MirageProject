@@ -1,0 +1,259 @@
+# Database del sito: cosa ci va
+
+Promemoria per quando il sito passerà sul VPS con un database dedicato.
+Oggi i dati stanno nel codice (`src/data/`); qui sotto cosa spostare nel DB e come.
+
+Proposta: SQLite (un file solo sul VPS, backup = copia del file) + una piccola API
+in Node davanti. Lo schema funziona anche su Postgres con poche modifiche.
+
+
+## 1. Eventi
+
+Oggi: `src/data/events.ts` (passati) e `src/data/nextEvent.ts` (prossimo).
+Nel DB diventano una sola tabella: "passato" o "futuro" si ricava dalla data.
+
+Per ogni evento:
+- slug (es. 2026-11-26-qubo-bubble-lemonade), usato nell'URL
+- nome della serata (es. "Mirage x Bubble x Lemonade")
+- data (vuota = "Data in arrivo")
+- orari: apertura porte, eventuale chiusura
+- location (tabella a parte: nome, indirizzo, città, link Maps)
+- line-up: artisti in ordine, con orario del set (artisti in tabella a parte)
+- link prevendita / biglietti
+- testo informativo
+- link alla cartella Google Drive delle foto
+- pubblicato sì/no (per preparare un evento senza mostrarlo)
+- form di iscrizione aperto sì/no, e fino a quando (vedi punto 2)
+
+Foto: tabella a parte, una riga per foto, con ID Drive, ordine, testo alternativo
+e un flag "nascosta". La riempie lo script `scripts/fetch-photos.mjs`, che invece
+di scrivere `gallery.json` scriverà nel DB.
+
+
+## 2. Partecipanti (form per gli eventi futuri)
+
+Nella pagina del prossimo evento un form di iscrizione
+(`src/components/SignupForm.tsx`). Ogni iscrizione salva:
+- evento
+- nome e cognome
+- cellulare
+- email
+- come partecipa: LISTA oppure TAVOLO
+- se LISTA: quante persone in tutto, da 1 a 10 (chi si iscrive compreso);
+  per ogni persona in più, nome e cognome (tabella registration_guests)
+- se TAVOLO: nome del tavolo e quante persone saranno (da 2 a 20, modificabile
+  in `SIGNUP` in `src/data/nextEvent.ts`)
+- data e ora dell'iscrizione
+- stato: iscritto / confermato / annullato / presente all'ingresso
+
+Per ora il form salva solo nel browser: l'unico punto da cambiare per
+collegarlo al DB è `submitRegistration` in `src/data/registrations.ts`.
+
+Attenzione:
+- sono dati personali: serve un'informativa privacy e va deciso per quanto
+  tempo tenerli (es. cancellarli X mesi dopo l'evento)
+- evitare iscrizioni doppie (stessa email sullo stesso evento)
+- protezione anti-spam sul form (campo nascosto / limite di richieste)
+- serve una pagina riservata (con password) per vedere ed esportare la lista
+
+
+## 3. Impostazioni generali
+
+Oggi: `socials` in `src/data/nextEvent.ts`.
+Nel DB: tabella chiave → valore.
+- link Instagram, TikTok, eventuali altri social
+- email di contatto
+- testi fissi che si vuole cambiare senza toccare il codice
+
+
+## 4. Scelte editoriali
+
+Oggi: scritte a mano nel codice, indicando le foto per NUMERO (posizione nella
+cartella). Se Drive cambia l'ordine delle foto, puntano alla foto sbagliata.
+Nel DB vanno indicate per ID della foto.
+
+- foto dell'hero in home (oggi in `src/pages/Home.tsx`)
+- le 6 foto "sul tavolo" in home, ciascuna con posizione x/y, larghezza e
+  rotazione (oggi la lista `TABLE` in `src/pages/Home.tsx`)
+- copertina di ogni evento (oggi `cover` in `src/data/events.ts`)
+- foto della pagina prossimo evento (oggi in `src/pages/NextEvent.tsx`)
+
+
+## 5. Schema SQL (bozza)
+
+```sql
+CREATE TABLE venues (
+  id        INTEGER PRIMARY KEY,
+  slug      TEXT UNIQUE NOT NULL,
+  name      TEXT NOT NULL,
+  address   TEXT,
+  city      TEXT,
+  maps_url  TEXT
+);
+
+CREATE TABLE events (
+  id              INTEGER PRIMARY KEY,
+  slug            TEXT UNIQUE NOT NULL,
+  name            TEXT NOT NULL,
+  date            TEXT,                  -- YYYY-MM-DD, NULL = data in arrivo
+  doors           TEXT,                  -- '22:30'
+  ends            TEXT,
+  venue_id        INTEGER REFERENCES venues(id),
+  published       INTEGER NOT NULL DEFAULT 0,
+  ticket_url      TEXT,
+  info            TEXT,
+  drive_folder_id TEXT,
+  cover_photo_id  INTEGER REFERENCES photos(id),
+  signup_open     INTEGER NOT NULL DEFAULT 0,
+  signup_until    TEXT                   -- data/ora di chiusura del form
+);
+
+CREATE TABLE photos (
+  id        INTEGER PRIMARY KEY,
+  event_id  INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  drive_id  TEXT UNIQUE NOT NULL,
+  position  INTEGER NOT NULL,
+  alt       TEXT,
+  hidden    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE artists (
+  id        INTEGER PRIMARY KEY,
+  name      TEXT NOT NULL,
+  instagram TEXT
+);
+
+CREATE TABLE event_lineup (
+  event_id  INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  artist_id INTEGER NOT NULL REFERENCES artists(id),
+  position  INTEGER NOT NULL,
+  set_time  TEXT,
+  PRIMARY KEY (event_id, artist_id)
+);
+
+CREATE TABLE registrations (
+  id             INTEGER PRIMARY KEY,
+  event_id       INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  first_name     TEXT NOT NULL,
+  last_name      TEXT NOT NULL,
+  phone          TEXT NOT NULL,
+  email          TEXT NOT NULL,
+  mode           TEXT NOT NULL CHECK (mode IN ('lista', 'tavolo')),
+  party_size     INTEGER NOT NULL,       -- persone totali, chi si iscrive compreso
+  table_name     TEXT,                   -- solo per 'tavolo'
+  status         TEXT NOT NULL DEFAULT 'iscritto',  -- iscritto | confermato | annullato | presente
+  created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (event_id, email)
+);
+
+-- le altre persone in lista (solo per 'lista')
+CREATE TABLE registration_guests (
+  id              INTEGER PRIMARY KEY,
+  registration_id INTEGER NOT NULL REFERENCES registrations(id) ON DELETE CASCADE,
+  position        INTEGER NOT NULL,
+  first_name      TEXT NOT NULL,
+  last_name       TEXT NOT NULL
+);
+
+CREATE TABLE home_picks (
+  id        INTEGER PRIMARY KEY,
+  slot      TEXT NOT NULL,               -- 'hero' | 'table' | 'next'
+  photo_id  INTEGER NOT NULL REFERENCES photos(id),
+  position  INTEGER NOT NULL,
+  x REAL, y REAL, w REAL, r REAL         -- solo per 'table'
+);
+
+CREATE TABLE settings (
+  key   TEXT PRIMARY KEY,                -- 'instagram', 'tiktok', 'email'...
+  value TEXT
+);
+```
+
+
+## 6. Area riservata (/admin)
+
+Niente account, niente email: si entra solo con una password. Le password sono due:
+
+| Password | Cosa può fare |
+|---|---|
+| LETTURA | vedere le iscrizioni di tutte le serate, passate e future; cercare; esportare per Excel |
+| ADMIN   | tutto quello che fa LETTURA, più gestire tutto il sito (vedi sotto) |
+
+Con la password ADMIN si gestisce:
+- serate: crea, modifica, pubblica/nascondi, apri e chiudi le iscrizioni
+- location e line-up (artisti)
+- foto: sincronizza da Drive, nascondi una foto, scegli la copertina
+- scelte editoriali della home: foto dell'hero, foto sul tavolo con posizione e rotazione
+- iscrizioni: cambia stato (confermato / annullato / presente), elimina,
+  aggiungi a mano ospiti e staff
+- impostazioni: social, email di contatto, testi fissi
+
+Le pagine:
+- /admin            scelta tra le due sezioni
+- /admin/liste      LISTE EVENTI: iscrizioni per serata con totali, ricerca,
+                    esportazione per Excel (LETTURA e ADMIN), eliminazione (solo ADMIN)
+- /admin/contenuti  GESTIONE CONTENUTI (solo ADMIN): oggi solo l'elenco delle
+                    sezioni, che arriveranno con il database
+
+Oggi l'area è aperta: si raggiunge dal link "Area riservata" nel footer, non ha
+password e chi entra è sempre ADMIN (`currentRole()` in `src/data/admin.ts`).
+Le iscrizioni sono solo quelle salvate nel browser in cui si è compilato il form.
+
+### Come funzionerà sul VPS
+
+- Le due password NON stanno nel codice né nel database: sul server ci sono solo
+  le loro impronte (hash bcrypt o argon2) in due variabili d'ambiente,
+  ADMIN_READ_PASSWORD_HASH e ADMIN_FULL_PASSWORD_HASH.
+- Login: la pagina /admin chiede la password e la manda a POST /api/admin/login.
+  Il server la confronta con le due impronte e capisce il ruolo.
+- Se la password è giusta, il server mette un cookie di sessione
+  (HttpOnly, Secure, SameSite=Strict) che contiene il ruolo ed è firmato con
+  una chiave segreta (SESSION_SECRET). Il cookie scade dopo 12 ore.
+- La protezione vera è sul server: ogni /api/admin/* controlla il cookie e il
+  ruolo. Che il link alla pagina sia nel footer non è un problema, perché senza
+  password la pagina non riceve nessun dato.
+- Limite ai tentativi di login: es. 5 errori ogni 15 minuti per indirizzo IP.
+- Cambiare una password = cambiare la variabile d'ambiente e riavviare il
+  server. Così tutti quelli che erano dentro con la vecchia password vengono
+  buttati fuori (nella firma del cookie va inclusa anche la versione della password).
+- Logout: POST /api/admin/logout cancella il cookie.
+- Il sito deve stare in HTTPS, altrimenti la password viaggia in chiaro.
+- Facoltativo: un registro delle modifiche (chi = quale password, cosa, quando).
+
+### Cosa cambiare nel sito quel giorno
+
+- `src/data/admin.ts`: `currentRole()` chiede il ruolo a GET /api/admin/me;
+  se non si è entrati, la pagina mostra il campo password.
+- `src/data/registrations.ts`: `getRegistrations()` e `deleteRegistration()`
+  diventano chiamate all'API (il codice da usare è nei commenti).
+
+
+## 7. API (bozza)
+
+Pubbliche:
+- GET    /api/events                     eventi passati con location, copertina, n. foto
+- GET    /api/events/:slug               un evento con foto e line-up
+- GET    /api/next                       prossimo evento pubblicato (o null)
+- GET    /api/home                       scelte editoriali + numeri
+- POST   /api/events/:slug/signup        iscrizione dal form
+
+Area riservata (servono il login e il cookie):
+- POST   /api/admin/login                { password } → imposta il cookie con il ruolo
+- POST   /api/admin/logout
+- GET    /api/admin/me                   ruolo attuale (lettura | admin)
+- GET    /api/admin/registrations        iscrizioni (LETTURA e ADMIN)
+- PATCH  /api/admin/registrations/:id    cambia stato (solo ADMIN)
+- DELETE /api/admin/registrations/:id    elimina (solo ADMIN)
+- POST/PATCH/DELETE /api/admin/events, /venues, /artists, /photos,
+  /home-picks, /settings              gestione contenuti (solo ADMIN)
+
+
+## 8. Da decidere
+
+- numero massimo di persone per un tavolo (ora 20)
+- se per il tavolo servono anche i nomi delle persone
+- testo dell'informativa privacy (il form la cita ma non esiste ancora)
+- per quanto tempo tenere i dati dei partecipanti
+- email di conferma automatica all'iscritto sì/no
+- chi avrà la password LETTURA (es. chi sta all'ingresso) e chi quella ADMIN
+- durata della sessione dopo il login (ora ipotizzate 12 ore)
