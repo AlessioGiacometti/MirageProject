@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import ImageGallery from '../components/ImageGallery'
+import DriveImg from '../components/DriveImg'
+import Gallery from '../components/Gallery'
 import Lightbox from '../components/Lightbox'
 import NotFound from './NotFound'
 import { findEvent, longDate, pastEvents, shortDate } from '../data/events'
@@ -9,49 +10,49 @@ export default function EventDetail() {
   const { slug } = useParams()
   const event = findEvent(slug)
   const [open, setOpen] = useState<number | null>(null)
-
   if (!event) return <NotFound />
 
   const i = pastEvents.indexOf(event)
-  const newer = pastEvents[i - 1]
-  const older = pastEvents[i + 1]
-  const title = `${event.name} a ${event.venue}`
+  const others = [
+    { label: 'Serata precedente', event: pastEvents[i + 1] },
+    { label: 'Serata successiva', event: pastEvents[i - 1] },
+  ]
 
   return (
-    <div className="page page--ink">
-      <header className="event-head">
-        <Link to="/eventi" className="back">Tutti gli eventi</Link>
-        <p className="event-head__date">{shortDate(event.date)}</p>
-        <h1>{event.name}</h1>
-        <p className="event-head__meta">
-          {event.venue}, <span className="cap">{longDate(event.date)}</span>. {event.photos.length} foto.
+    <article className="detail" key={event.slug}>
+      <header className="detail__head">
+        <div className="detail__text">
+          <Link to="/eventi" className="detail__back">Tutte le serate</Link>
+          <h1>{event.name}</h1>
+          <p className="detail__date">{shortDate(event.date)}</p>
+          <p className="detail__meta">
+            {event.venue}, {longDate(event.date)}. {event.photos.length} foto.
+          </p>
           {event.driveUrl && (
-            <>
-              {' '}
-              <a href={event.driveUrl} target="_blank" rel="noreferrer">Scarica da Google Drive</a>
-            </>
+            <a className="btn" href={event.driveUrl} target="_blank" rel="noreferrer">Scarica da Google Drive</a>
           )}
-        </p>
+        </div>
+        {event.coverId && <DriveImg className="detail__cover" id={event.coverId} width={1400} loading="eager" />}
       </header>
 
-      <ImageGallery key={event.slug} photos={event.photos} onOpen={setOpen} />
+      <Gallery photos={event.photos} onOpen={setOpen} cols={[3, 6]} />
 
-      <nav className="event-pager" aria-label="Altre serate">
-        {older ? (
-          <Link to={`/eventi/${older.slug}`} className="event-pager__prev">
-            <span>Serata precedente</span>
-            {older.name}, {older.venue}
-          </Link>
-        ) : <span />}
-        {newer && (
-          <Link to={`/eventi/${newer.slug}`} className="event-pager__next">
-            <span>Serata successiva</span>
-            {newer.name}, {newer.venue}
-          </Link>
+      <nav className="pager" aria-label="Altre serate">
+        {others.map(({ label, event: e }) =>
+          e ? (
+            <Link key={label} to={`/eventi/${e.slug}`} className="pager__link">
+              {e.coverId && <DriveImg id={e.coverId} width={640} />}
+              <span className="pager__text">
+                <span>{label}</span>
+                <strong>{e.name}</strong>
+                <span>{e.venue}, {shortDate(e.date)}</span>
+              </span>
+            </Link>
+          ) : null,
         )}
       </nav>
 
-      <Lightbox photos={event.photos} index={open} onChange={setOpen} title={title} />
-    </div>
+      <Lightbox photos={event.photos} index={open} onChange={setOpen} title={`${event.name} a ${event.venue}`} />
+    </article>
   )
 }

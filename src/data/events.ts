@@ -19,11 +19,11 @@ export type PastEvent = {
 
 /** Eventi passati, dal più recente. Lo slug deve corrispondere a una chiave di FOLDERS in scripts/fetch-photos.mjs */
 const EVENTS: PastEvent[] = [
-  { slug: '2026-11-26-qubo-bubble-lemonade', name: 'Mirage x Bubble x Lemonade', venue: 'Qubò', date: '2026-11-26' },
-  { slug: '2026-11-06-corten', name: 'Mirage', venue: 'Corten', date: '2026-11-06' },
+  { slug: '2026-11-26-qubo-bubble-lemonade', name: 'Mirage x Bubble x Lemonade', venue: 'Qubò', date: '2026-11-26', cover: 82 },
+  { slug: '2026-11-06-corten', name: 'Mirage', venue: 'Corten', date: '2026-11-06', cover: 34 },
   { slug: '2026-10-22-qubo-bubble', name: 'Mirage x Bubble', venue: 'Qubò', date: '2026-10-22' },
   { slug: '2026-06-19-chiosco-in-contri', name: 'Mirage', venue: 'Chiosco In Contri', date: '2026-06-19' },
-  { slug: '2026-05-29-chiosco-in-contri', name: 'Mirage', venue: 'Chiosco In Contri', date: '2026-05-29' },
+  { slug: '2026-05-29-chiosco-in-contri', name: 'Mirage', venue: 'Chiosco In Contri', date: '2026-05-29', cover: 62 },
   { slug: '2026-05-15-chiosco-in-contri', name: 'Mirage', venue: 'Chiosco In Contri', date: '2026-05-15' },
 ]
 
@@ -56,3 +56,25 @@ export const shortDate = (iso: string) => {
 const longFmt = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 /** "giovedì 26 novembre 2026" */
 export const longDate = (iso: string) => longFmt.format(toDate(iso))
+
+/** Una foto precisa di una serata; se l'indice non esiste ripiega sulla copertina. */
+export const pick = (slug: string, index: number): string => {
+  const photos = findEvent(slug)?.photos ?? []
+  return photos[index] ?? photos[0] ?? ''
+}
+
+/** n foto distribuite lungo tutta la serata */
+export const spread = (event: PastEventWithPhotos, n: number) =>
+  Array.from({ length: n }, (_, i) => event.photos[Math.floor(((i + 0.5) / n) * event.photos.length)]).filter(Boolean)
+
+export const totalPhotos = pastEvents.reduce((n, e) => n + e.photos.length, 0)
+
+/** Location in ordine di ultima serata, ognuna con le sue date */
+export const venues = [...new Set(pastEvents.map((e) => e.venue))].map((name) => ({
+  name,
+  events: pastEvents.filter((e) => e.venue === name),
+}))
+
+const dayMonthFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long' })
+/** "26 novembre" */
+export const dayMonth = (iso: string) => dayMonthFmt.format(toDate(iso))

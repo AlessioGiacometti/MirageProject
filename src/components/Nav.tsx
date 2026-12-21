@@ -1,34 +1,33 @@
-import { Link, NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+import Loader from './Loader'
 
-const links = (
-  <>
-    <li>
-      <NavLink to="/prossimo-evento">
-        <span className="pulse-dot" aria-hidden="true" />
-        Prossimo evento
-      </NavLink>
-    </li>
-    <li>
-      <NavLink to="/eventi">Eventi passati</NavLink>
-    </li>
-  </>
-)
-
-/** In alto il logo; su mobile i link stanno in una barra fissa in basso, a portata di pollice. */
 export default function Nav() {
+  const { pathname } = useLocation()
+  const [bar, setBar] = useState({ hidden: false, solid: false })
+
+  // scorrendo in giù la barra si toglie di mezzo, tornando su ricompare
+  useEffect(() => {
+    let last = scrollY
+    const on = () => {
+      if (Math.abs(scrollY - last) < 6) return
+      setBar({ hidden: scrollY > last && scrollY > 80, solid: scrollY > 80 })
+      last = scrollY
+    }
+    addEventListener('scroll', on, { passive: true })
+    return () => removeEventListener('scroll', on)
+  }, [])
+
   return (
     <>
-      <header className="nav">
-        <Link to="/" className="nav__logo" aria-label="Mirage, torna alla home">
-          Mirage
-        </Link>
-        <nav aria-label="Principale" className="nav__top">
-          <ul className="nav__links">{links}</ul>
+      {pathname === '/' && <Loader />}
+      <header className="nav" data-hidden={bar.hidden} data-solid={bar.solid}>
+        <Link to="/" className="nav__logo" aria-label="Mirage, torna alla home">Mirage</Link>
+        <nav aria-label="Principale">
+          <NavLink to="/eventi">Serate</NavLink>
+          <NavLink to="/prossimo-evento">Prossima</NavLink>
         </nav>
       </header>
-      <nav aria-label="Principale" className="tabbar">
-        <ul className="tabbar__links">{links}</ul>
-      </nav>
     </>
   )
 }

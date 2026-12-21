@@ -31,3 +31,10 @@ export const socials = {
   instagram: null as string | null,
   tiktok: null as string | null,
 }
+
+/** "26.11.26, Qubò" oppure "Data in arrivo" */
+export const nextLabel = () => {
+  if (!nextEvent.date) return 'Data in arrivo'
+  const [y, m, d] = nextEvent.date.split('-')
+  return `${d}.${m}.${y.slice(2)}${nextEvent.venue ? `, ${nextEvent.venue}` : ''}`
+}

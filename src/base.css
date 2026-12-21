@@ -1,0 +1,37 @@
+/* Fondamenta: reset, immagini da Drive, galleria, visualizzatore. Lo stile vero è in styles.css */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; font-weight: inherit; }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; }
+img, svg, canvas { display: block; max-width: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+.skip { position: absolute; left: 16px; top: -100px; z-index: 100; padding: 10px 14px; background: #fff; color: #000; }
+.skip:focus { top: 10px; }
+
+.drive-img { transition: opacity 0.5s ease; }
+.drive-img[data-state='loading'] { opacity: 0; }
+
+.gallery { display: grid; align-items: start; gap: var(--gallery-gap, 8px); }
+.gallery__col { display: grid; gap: var(--gallery-gap, 8px); }
+.gallery__item { display: block; width: 100%; overflow: hidden; cursor: zoom-in; background: var(--placeholder); border-radius: var(--gallery-radius, 0); }
+.gallery__item img { width: 100%; height: auto; }
+.gallery__item img:not([data-state='ready']) { aspect-ratio: 4 / 5; }
+.gallery__item:focus-visible { outline-offset: -3px; }
+
+.lightbox { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--lb-bg, #000); color: var(--lb-fg, #fff); }
+.lightbox[open] { display: grid; grid-template-rows: 1fr auto; }
+.lightbox__figure { display: grid; place-items: center; min-height: 0; padding: 12px 12px 0; }
+.lightbox__figure img { max-width: 100%; max-height: calc(100dvh - 96px); object-fit: contain; }
+.lightbox__bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.lightbox__count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lightbox__controls { display: flex; gap: 6px; }
+.lightbox__controls button { min-height: 44px; padding: 0 12px; border: 1px solid currentColor; border-radius: var(--btn-radius, 0); }
+.lightbox__controls .lightbox__close { background: #ff5a1f; border-color: #ff5a1f; color: #160a05; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
