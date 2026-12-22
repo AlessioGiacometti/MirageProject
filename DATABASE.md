@@ -246,6 +246,7 @@ ma non si cambia ancora dalla pagina.
 Pubbliche:
 - GET    /api/site                       contenuti del sito, senza bozze
 - POST   /api/events/:slug/signup        iscrizione dal form
+- GET    /api/events/:slug/foto.zip      tutte le foto della serata, prese da Drive al momento
 - GET    /api/health                     il server è vivo?
 
 Area riservata (servono il login e il cookie):

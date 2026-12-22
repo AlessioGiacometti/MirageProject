@@ -47,3 +47,8 @@ docker compose start api
   Gli Excel scaricati vanno cancellati a mano
 - serata vera al posto di quella di prova. Il primo avvio copia nel database `src/data/defaults.ts`
   (serata di prova, iscrizioni chiuse): poi si cambia solo da /admin/contenuti
+
+## Zip delle foto
+
+`/api/events/<serata>/foto.zip` prende gli originali da Drive e li spedisce man mano: sul server non resta nulla.
+Al massimo 10 scaricamenti insieme (`MAX_ZIPS` in `server/api.ts`): ogni zip pesa 130-310 MB.

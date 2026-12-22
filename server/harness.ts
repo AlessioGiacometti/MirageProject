@@ -41,13 +41,14 @@ export function harness() {
     clock: NOW,
     port: 0,
     drive: async (_id: string): Promise<string[]> => [PHOTO],
+    photo: async (id: string, _signal: AbortSignal): Promise<Buffer> => Buffer.from(`foto ${id}`),
     /** Riparte con contenuti o modalità diverse e il database vuoto */
     async start(site = SITE, production = false) {
       stop()
       t.clock = NOW
       t.db = openDb(':memory:')
       t.db.seed(site)
-      server = createServer(createApi({ db: t.db, production, hashes: t.hashes, secret: SECRET, now: () => t.clock, drive: (id) => t.drive(id) }))
+      server = createServer(createApi({ db: t.db, production, hashes: t.hashes, secret: SECRET, now: () => t.clock, drive: (id) => t.drive(id), photo: (id, signal) => t.photo(id, signal) }))
       await new Promise<void>((ok) => server!.listen(0, '127.0.0.1', ok))
       t.port = (server.address() as AddressInfo).port
     },

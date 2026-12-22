@@ -3,7 +3,8 @@ import type { AdminRole } from '../src/data/admin.ts'
 import { createSession, readSession, roleOf, SESSION_HOURS, type AuthConfig } from './auth.ts'
 import { parseSite, publicSite } from './content.ts'
 import { Conflict, type Db } from './db.ts'
-import { DriveError, listDriveFolder } from './drive.ts'
+import { DriveError, fetchDrivePhoto, listDriveFolder } from './drive.ts'
+import { sendPhotos, type FetchPhoto } from './photos.ts'
 import { BadInput, parseSignup, signupIsOpen } from './validate.ts'
 
 export type ApiConfig = AuthConfig & {
@@ -13,6 +14,8 @@ export type ApiConfig = AuthConfig & {
   now?: () => number
   /** Foto di una cartella Drive (nelle prove si finge) */
   drive?: (folder: string) => Promise<string[]>
+  /** Una foto da Drive (nelle prove si finge) */
+  photo?: FetchPhoto
 }
 
 const COOKIE = 'mirage_sessione'
@@ -20,6 +23,8 @@ const MAX_BODY = 32 * 1024
 /** Tutti i contenuti, con gli ID di migliaia di foto */
 const MAX_SITE = 2 * 1024 * 1024
 const MINUTE = 60_000
+/** Zip preparati nello stesso momento: memoria e rete sono condivise con Kairos */
+const MAX_ZIPS = 10
 
 class HttpError extends Error {
   status: number
@@ -66,10 +71,12 @@ async function readJson(req: IncomingMessage, max = MAX_BODY): Promise<unknown> 
 
 /** Tutte le rotte /api del sito. Elenco e ruoli in DATABASE.md */
 export function createApi(config: ApiConfig) {
-  const { db, production, now = Date.now, drive = listDriveFolder } = config
+  const { db, production, now = Date.now, drive = listDriveFolder, photo = fetchDrivePhoto } = config
   const logins = limiter(5, 15 * MINUTE, now)
   // largo: sulla stessa rete mobile tante persone escono con lo stesso indirizzo
   const signups = limiter(30, 10 * MINUTE, now)
+  const zips = limiter(20, 10 * MINUTE, now)
+  let zipping = 0
   // una password alla volta: il controllo è pesante apposta e non deve riempire la memoria
   let queue: Promise<unknown> = Promise.resolve()
 
@@ -92,7 +99,7 @@ export function createApi(config: ApiConfig) {
     if (origin && URL.parse(origin)?.host !== host) throw new HttpError(403, 'Richiesta da un altro sito.')
   }
 
-  async function route(req: IncomingMessage, res: ServerResponse): Promise<object> {
+  async function route(req: IncomingMessage, res: ServerResponse): Promise<object | null> {
     const { pathname: path, searchParams } = new URL(req.url ?? '', 'http://x')
     const at = `${req.method} ${path}`
     const ip = (production && String(req.headers['x-real-ip'] ?? '')) || req.socket.remoteAddress || '?'
@@ -110,6 +117,21 @@ export function createApi(config: ApiConfig) {
       if (!db.addRegistration(registration, size, new Date(now()).toISOString())) throw new HttpError(409, 'Con questa email sei già iscritto a questa serata.')
       res.statusCode = 201
       return { ok: true }
+    }
+
+    const all = /^GET \/api\/events\/([a-z0-9-]{1,120})\/foto\.zip$/.exec(at)
+    if (all) {
+      const event = publicSite(db.site().site).events.find((e) => e.slug === all[1])
+      if (!event?.photos.length) throw new HttpError(404, 'Non trovato.')
+      if (!zips.take(ip)) throw new HttpError(429, 'Troppi scaricamenti da questa connessione. Riprova tra qualche minuto.')
+      if (zipping >= MAX_ZIPS) throw new HttpError(503, 'Troppe persone stanno scaricando adesso. Riprova tra qualche minuto.')
+      zipping++
+      try {
+        await sendPhotos(event, res, photo)
+      } finally {
+        zipping--
+      }
+      return null
     }
 
     if (at === 'POST /api/admin/login') {
@@ -161,10 +183,16 @@ export function createApi(config: ApiConfig) {
   }
 
   return async (req: IncomingMessage, res: ServerResponse) => {
-    let body: object
+    let body: object | null
     try {
       body = await route(req, res)
+      if (!body) return
     } catch (err) {
+      // lo zip era già partito: si può solo interrompere, così il browser segnala lo scarico incompleto
+      if (res.headersSent || res.destroyed) {
+        res.destroy()
+        return
+      }
       const status = err instanceof HttpError ? err.status : err instanceof BadInput ? 400 : err instanceof Conflict ? 409 : err instanceof DriveError ? 502 : 500
       // nel registro solo l'errore: mai i dati di chi si iscrive
       if (status === 500) console.error(`${req.method} ${req.url?.split('?')[0]}`, err)

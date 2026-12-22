@@ -114,6 +114,9 @@ export async function loadSite(): Promise<void> {
   if (revision === null) show(site)
 }
 
+/** Zip con tutte le foto della serata, preparato dal server; null dove il server non c'è */
+export const photosZip = (slug: string) => (NO_SERVER ? null : `/api/events/${slug}/foto.zip`)
+
 /** Tutti i contenuti, bozze comprese (password admin) */
 export async function loadAdminSite(): Promise<void> {
   const all = await adminCall<{ site: SiteContent; revision: number }>('GET', '/api/admin/site')

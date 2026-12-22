@@ -214,6 +214,7 @@ h1, h2 { font-family: var(--serif); letter-spacing: -0.02em; line-height: 1; }
 .detail h1 { font-size: clamp(3.4rem, 10vw, 9.5rem); }
 .detail__date { display: none; }
 .detail__meta { margin: 20px 0; }
+.detail__all { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: 40px var(--pad) 0; color: var(--mute); font-size: 0.8125rem; }
 .gallery { padding: 0 4px; }
 .gallery__item img { filter: contrast(1.08); transition: opacity 0.5s, filter 0.35s; }
 .gallery__item:hover img, .gallery__item:focus-visible img { filter: none; }
@@ -641,6 +642,8 @@ a.admin__choice:hover::after { translate: 6px 0; }
 /* ---------- telefono: meno vuoti tra le sezioni, pulsanti larghi quanto il form ---------- */
 @media (max-width: 699px) {
   .timeline { padding-bottom: 40px; }
+  .detail__head .back { display: none; }
+  .detail__all .btn { width: 100%; justify-content: center; }
   .table { padding-block: 56px 96px; }
   .table ul { margin-top: 40px; }
   .beat { min-height: 0; padding-block: 72px 80px; }

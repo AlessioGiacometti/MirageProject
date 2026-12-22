@@ -6,7 +6,7 @@ import Gallery from '../components/Gallery'
 import Lightbox from '../components/Lightbox'
 import NotFound from './NotFound'
 import { longDate, shortDate } from '../data/events'
-import { lineupText, useView } from '../data/site'
+import { lineupText, photosZip, useView } from '../data/site'
 
 export default function EventDetail() {
   const { slug } = useParams()
@@ -21,6 +21,7 @@ export default function EventDetail() {
     { label: 'Serata successiva', event: past[i - 1] },
   ]
   const lineup = lineupText(event.lineup)
+  const zip = photosZip(event.slug)
 
   return (
     <article className="detail" key={event.slug}>
@@ -33,14 +34,18 @@ export default function EventDetail() {
             {event.venue && `${event.venue}, `}{longDate(event.date)}. {event.photos.length} foto.
             {lineup && <><br />Line-up: {lineup}.</>}
           </p>
-          {event.driveUrl && (
-            <a className="btn" href={event.driveUrl} target="_blank" rel="noreferrer">Scarica da Google Drive</a>
-          )}
         </div>
         {event.cover && <DriveImg className="detail__cover" id={event.cover} width={1400} loading="eager" />}
       </header>
 
       <Gallery photos={event.photos} onOpen={setOpen} cols={[3, 6]} />
+
+      {zip && event.photos.length > 0 && (
+        <p className="detail__all">
+          <a className="btn btn--main" href={zip} download>Scarica tutte le foto</a>
+          <span>Un file zip con {event.photos.length} foto: può volerci qualche minuto, meglio col Wi-Fi. Per una foto sola, toccala e scaricala da lì.</span>
+        </p>
+      )}
 
       <nav className="pager" aria-label="Altre serate">
         {others.map(({ label, event: e }) =>
@@ -57,7 +62,7 @@ export default function EventDetail() {
         )}
       </nav>
 
-      <Lightbox photos={event.photos} index={open} onChange={setOpen} title={`${event.name} a ${event.venue}`} />
+      <Lightbox photos={event.photos} start={open} onClose={() => setOpen(null)} title={`${event.name} a ${event.venue}`} />
     </article>
   )
 }

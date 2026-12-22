@@ -5,6 +5,9 @@
  */
 export const driveImage = (id: string, width: number) => `https://lh3.googleusercontent.com/d/${id}=w${width}`
 
+/** Scarica subito l'originale, senza passare dalla pagina di Drive */
+export const driveDownload = (id: string) => `https://drive.usercontent.google.com/download?id=${id}&export=download`
+
 export const driveFolderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
 
 /** Dal link di una cartella Drive (o dall'ID nudo) all'ID; null se non lo riconosce */

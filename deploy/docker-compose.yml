@@ -20,7 +20,7 @@ services:
   api:
     build: .
     restart: unless-stopped
-    mem_limit: 192m
+    mem_limit: 384m # dieci zip di foto insieme ne usano circa 250
     env_file: .env
     security_opt: ["no-new-privileges:true"]
     volumes:

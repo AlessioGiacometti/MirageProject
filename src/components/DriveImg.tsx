@@ -5,10 +5,12 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   id: string
   /** Larghezza richiesta a Drive in pixel */
   width: number
+  /** Dimensioni dell'immagine appena caricata */
+  onSize?: (width: number, height: number) => void
 }
 
 /** Immagine servita direttamente da Google Drive, con sfondo segnaposto mentre carica. */
-export default function DriveImg({ id, width, className, alt = '', ...rest }: Props) {
+export default function DriveImg({ id, width, className, alt = '', onSize, ...rest }: Props) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   return (
     <img
@@ -20,7 +22,10 @@ export default function DriveImg({ id, width, className, alt = '', ...rest }: Pr
       referrerPolicy="no-referrer"
       data-state={state}
       className={['drive-img', className].filter(Boolean).join(' ')}
-      onLoad={() => setState('ready')}
+      onLoad={(e) => {
+        setState('ready')
+        onSize?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+      }}
       onError={() => setState('error')}
     />
   )
