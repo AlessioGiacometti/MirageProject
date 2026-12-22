@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import AdminGate from './components/admin/AdminGate'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
 import Home from './pages/Home'
@@ -7,6 +8,7 @@ import Events from './pages/Events'
 import EventDetail from './pages/EventDetail'
 import NextEventPage from './pages/NextEvent'
 import NotFound from './pages/NotFound'
+import Privacy from './pages/Privacy'
 import AdminHome from './pages/AdminHome'
 import AdminLists from './pages/AdminLists'
 import AdminContent from './pages/AdminContent'
@@ -92,14 +94,17 @@ export default function App() {
           <Route path="/eventi" element={<Events />} />
           <Route path="/eventi/:slug" element={<EventDetail />} />
           <Route path="/prossimo-evento" element={<NextEventPage />} />
-          <Route path="/admin" element={<AdminHome />} />
-          <Route path="/admin/liste" element={<AdminLists />} />
-          <Route path="/admin/contenuti" element={<AdminContent />}>
-            <Route index element={<Navigate to="serate" replace />} />
-            <Route path="serate" element={<AdminEvents />} />
-            <Route path="serate/:slug" element={<AdminEventEdit />} />
-            <Route path="home" element={<AdminHomeEdit />} />
-            <Route path="impostazioni" element={<AdminSettings />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route element={<AdminGate />}>
+            <Route path="/admin" element={<AdminHome />} />
+            <Route path="/admin/liste" element={<AdminLists />} />
+            <Route path="/admin/contenuti" element={<AdminContent />}>
+              <Route index element={<Navigate to="serate" replace />} />
+              <Route path="serate" element={<AdminEvents />} />
+              <Route path="serate/:slug" element={<AdminEventEdit />} />
+              <Route path="home" element={<AdminHomeEdit />} />
+              <Route path="impostazioni" element={<AdminSettings />} />
+            </Route>
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

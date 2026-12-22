@@ -2,9 +2,8 @@ import { useState } from 'react'
 import Stepper from '../components/Stepper'
 import ContentPage from '../components/admin/ContentPage'
 import Editor, { type SaveError, type Section } from '../components/admin/Editor'
-import HoldButton from '../components/admin/HoldButton'
 import { Toggle } from '../components/admin/Form'
-import { hasLocalChanges, resetSite, saveSite, useSite, type Settings, type SignupSettings, same } from '../data/site'
+import { saveSite, useSite, type Settings, type SignupSettings, same } from '../data/site'
 
 const NONE = 'Accendi almeno uno tra Lista e Tavolo, altrimenti il form non compare. Per chiudere le iscrizioni di una serata usa la pagina della serata.'
 
@@ -30,11 +29,6 @@ export default function AdminSettings() {
     a.download = `mirage-contenuti-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(a.href)
-  }
-
-  async function reset() {
-    await resetSite()
-    location.reload()
   }
 
   const contacts = [s.instagram && 'Instagram', s.tiktok && 'TikTok', s.email && 'email'].filter(Boolean).join(', ')
@@ -117,13 +111,12 @@ export default function AdminSettings() {
     {
       id: 'dati',
       title: 'Dati del sito',
-      detail: hasLocalChanges() ? 'Modifiche solo in questo browser' : 'Contenuti di partenza',
-      intro: "Finché non c'è il database, tutto quello che salvi resta in questo browser: chi apre il sito da un altro dispositivo vede ancora i contenuti di partenza.",
+      detail: 'Copia dei contenuti',
+      intro: 'Quello che salvi qui cambia subito il sito per tutti.',
       body: (
         <>
           <button type="button" className="btn ed__add" onClick={download}>Scarica una copia (JSON)</button>
-          <HoldButton onHold={reset} disabled={!hasLocalChanges()}>Tieni premuto per azzerare le modifiche</HoldButton>
-          <p className="ed__hint">Azzerando si torna ai contenuti di partenza e si perde tutto quello che hai cambiato qui. Le iscrizioni restano.</p>
+          <p className="ed__hint">Serate, home e impostazioni, bozze comprese. Le iscrizioni non ci sono: si esportano da Liste eventi.</p>
         </>
       ),
     },

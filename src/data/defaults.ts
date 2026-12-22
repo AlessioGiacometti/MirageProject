@@ -4,8 +4,8 @@ import type { SiteContent, SiteEvent, TablePick } from './site'
 
 /**
  * Contenuti di partenza: quelli scritti a mano prima dell'area riservata.
- * Valgono finché nessuno salva modifiche da /admin/contenuti; con il VPS
- * servono per riempire il database la prima volta.
+ * Riempiono il database la prima volta che parte; poi comanda il database e
+ * cambiarli qui non cambia il sito. Si vedono anche dove il server non c'è.
  * Le foto (gallery.json) le aggiorna `npm run photos`.
  */
 const photos = gallery as Record<string, { folder: string; photos: string[] }>
@@ -44,7 +44,8 @@ const EVENTS: SiteEvent[] = [
     ticketUrl: '',
     info: 'Evento di prova: dati non reali.',
     published: true,
-    signupOpen: true,
+    // chiuse: un database nuovo non deve raccogliere iscrizioni a una serata finta
+    signupOpen: false,
     signupUntil: '',
   },
   past('2026-11-26-qubo-bubble-lemonade', 'Mirage x Bubble x Lemonade', 'qubo', '2026-11-26', 82),

@@ -1,9 +1,21 @@
 # Database del sito: cosa ci va
 
-Promemoria per quando il sito passerà sul VPS con un database dedicato.
-Oggi i contenuti partono da `src/data/defaults.ts` e si modificano da /admin/contenuti,
-che li salva nel browser (`src/data/site.ts`). Qui sotto cosa spostare nel DB e come.
-La forma dei dati in `site.ts` (SiteContent) è già quella delle tabelle qui sotto.
+**Fatto.** Iscrizioni, login con le due password, serate, foto, home e impostazioni
+stanno in un file SQLite. Codice in `server/`:
+
+- `db.ts` schema e salvataggi, `api.ts` rotte, `auth.ts` password e sessione,
+  `validate.ts` e `content.ts` controlli, `drive.ts` foto da Drive
+- prove con `npm test`; istruzioni per il VPS in `deploy/LEGGIMI.md`
+
+Lo schema vero è in `server/db.ts` ed è più semplice della bozza al punto 5: gli
+elenchi che si salvano sempre interi (line-up, foto di una serata, home,
+impostazioni) sono in JSON invece che in tabelle a parte. Le tabelle sono `venues`,
+`events`, `registrations`, `registration_guests` e `content`.
+
+`src/data/defaults.ts` riempie il database solo la prima volta; poi comanda il
+database e si cambia tutto da /admin/contenuti.
+
+Quello che segue è il progetto di partenza, utile per il perché delle scelte.
 
 Proposta: SQLite (un file solo sul VPS, backup = copia del file) + una piccola API
 in Node davanti. Lo schema funziona anche su Postgres con poche modifiche.
@@ -47,8 +59,8 @@ Nella pagina del prossimo evento un form di iscrizione
 - data e ora dell'iscrizione
 - stato: iscritto / confermato / annullato / presente all'ingresso
 
-Per ora il form salva solo nel browser: l'unico punto da cambiare per
-collegarlo al DB è `submitRegistration` in `src/data/registrations.ts`.
+Il form manda l'iscrizione al server (`submitRegistration` in
+`src/data/registrations.ts`), che ricontrolla tutto prima di salvarla.
 
 Attenzione:
 - sono dati personali: serve un'informativa privacy e va deciso per quanto
@@ -80,7 +92,7 @@ indicate per ID Drive (non per numero), come andranno nel DB.
 - foto della pagina prossimo evento (oggi in `src/pages/NextEvent.tsx`)
 
 
-## 5. Schema SQL (bozza)
+## 5. Schema SQL (bozza iniziale: quello vero è in server/db.ts)
 
 ```sql
 CREATE TABLE venues (
@@ -200,18 +212,17 @@ Le pagine:
                                    linea del tempo
     /admin/contenuti/impostazioni  social, email, regole del form, copia JSON
 
-Foto da Drive: il browser non può leggere una cartella Drive, lo fa il server.
-Oggi c'è GET /api/drive-folder?id=... solo nel server di test (vite.config.ts);
-sul VPS va rifatta nell'API (stesso codice di scripts/fetch-photos.mjs).
+Foto da Drive: il browser non può leggere una cartella Drive, lo fa il server
+(GET /api/admin/drive-folder?id=..., solo ADMIN).
 
-Oggi l'area è aperta: si raggiunge dal link "Area riservata" nel footer, non ha
-password e chi entra è sempre ADMIN (`currentRole()` in `src/data/admin.ts`).
-Le iscrizioni sono solo quelle salvate nel browser in cui si è compilato il form.
+Si raggiunge dal link "Area riservata" nel footer. Le prime tre voci delle API
+riservate e l'eliminazione ci sono già; lo stato delle iscrizioni è nel database
+ma non si cambia ancora dalla pagina.
 
-### Come funzionerà sul VPS
+### Come funziona
 
 - Le due password NON stanno nel codice né nel database: sul server ci sono solo
-  le loro impronte (hash bcrypt o argon2) in due variabili d'ambiente,
+  le loro impronte (scrypt, già dentro Node) in due variabili d'ambiente,
   ADMIN_READ_PASSWORD_HASH e ADMIN_FULL_PASSWORD_HASH.
 - Login: la pagina /admin chiede la password e la manda a POST /api/admin/login.
   Il server la confronta con le due impronte e capisce il ruolo.
@@ -229,40 +240,34 @@ Le iscrizioni sono solo quelle salvate nel browser in cui si è compilato il for
 - Il sito deve stare in HTTPS, altrimenti la password viaggia in chiaro.
 - Facoltativo: un registro delle modifiche (chi = quale password, cosa, quando).
 
-### Cosa cambiare nel sito quel giorno
 
-- `src/data/admin.ts`: `currentRole()` chiede il ruolo a GET /api/admin/me;
-  se non si è entrati, la pagina mostra il campo password.
-- `src/data/registrations.ts`: `getRegistrations()` e `deleteRegistration()`
-  diventano chiamate all'API (il codice da usare è nei commenti).
-
-
-## 7. API (bozza)
+## 7. API
 
 Pubbliche:
-- GET    /api/events                     eventi passati con location, copertina, n. foto
-- GET    /api/events/:slug               un evento con foto e line-up
-- GET    /api/next                       prossimo evento pubblicato (o null)
-- GET    /api/home                       scelte editoriali + numeri
+- GET    /api/site                       contenuti del sito, senza bozze
 - POST   /api/events/:slug/signup        iscrizione dal form
+- GET    /api/health                     il server è vivo?
 
 Area riservata (servono il login e il cookie):
 - POST   /api/admin/login                { password } → imposta il cookie con il ruolo
 - POST   /api/admin/logout
-- GET    /api/admin/me                   ruolo attuale (lettura | admin)
+- GET    /api/admin/me                   ruolo attuale (lettura | admin | null)
 - GET    /api/admin/registrations        iscrizioni (LETTURA e ADMIN)
-- PATCH  /api/admin/registrations/:id    cambia stato (solo ADMIN)
 - DELETE /api/admin/registrations/:id    elimina (solo ADMIN)
-- POST/PATCH/DELETE /api/admin/events, /venues, /artists, /photos,
-  /home-picks, /settings              gestione contenuti (solo ADMIN)
+- GET    /api/admin/site                 tutti i contenuti, con la versione (solo ADMIN)
+- PUT    /api/admin/site                 { site, revision } salva tutto (solo ADMIN). Se nel
+                                         frattempo ha salvato un altro risponde 409
+- GET    /api/admin/drive-folder?id=     foto di una cartella Drive (solo ADMIN)
+
+Da fare: cambiare lo stato di un'iscrizione (la colonna c'è già).
 
 
 ## 8. Da decidere
 
 - numero massimo di persone per un tavolo (ora 20)
 - se per il tavolo servono anche i nomi delle persone
-- testo dell'informativa privacy (il form la cita ma non esiste ancora)
-- per quanto tempo tenere i dati dei partecipanti
+- informativa privacy: c'è la bozza in /privacy, da completare in `src/data/privacy.ts`
+- durata dei dati dei partecipanti: deciso, 6 mesi dalla serata, poi si cancellano da soli
 - email di conferma automatica all'iscritto sì/no
 - chi avrà la password LETTURA (es. chi sta all'ingresso) e chi quella ADMIN
 - durata della sessione dopo il login (ora ipotizzate 12 ore)

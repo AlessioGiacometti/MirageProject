@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminShell from '../components/AdminShell'
-import { canManage, currentRole } from '../data/admin'
+import { canManage, useRole } from '../data/admin'
 import { getRegistrations, partySize } from '../data/registrations'
 import { useView } from '../data/site'
 
 /** Ingresso dell'area riservata: si sceglie tra liste e gestione contenuti */
 export default function AdminHome() {
-  const manage = canManage(currentRole())
+  const manage = canManage(useRole())
   const nextEvent = useView().next
   const [all, setAll] = useState<Awaited<ReturnType<typeof getRegistrations>> | null>(null)
 
   useEffect(() => {
-    getRegistrations().then(setAll)
+    // se non arrivano manca solo il riepilogo: l'errore si vede in Liste eventi
+    getRegistrations().then(setAll, () => {})
   }, [])
 
   const mine = all?.filter((r) => r.eventSlug === nextEvent?.slug) ?? []

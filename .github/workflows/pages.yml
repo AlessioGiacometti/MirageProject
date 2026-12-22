@@ -33,7 +33,7 @@ jobs:
         env:
           # il sito sta in https://<utente>.github.io/<repo>/
           BASE_PATH: /${{ github.event.repository.name }}/
-          # senza database le iscrizioni non arriverebbero a nessuno: form chiuso
+          # qui non c'è il server: contenuti di partenza e form chiuso
           VITE_SIGNUP: 'off'
       # Pages non conosce le pagine del sito (/eventi, /prossimo-evento...):
       # per ogni indirizzo che non trova serve 404.html, che è il sito stesso

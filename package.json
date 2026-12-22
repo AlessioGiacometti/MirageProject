@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:server": "vite build --ssr server/index.ts --outDir dist-server",
+    "test": "node --test \"server/**/*.test.ts\"",
     "lint": "oxlint",
     "preview": "vite preview",
     "photos": "node scripts/fetch-photos.mjs"

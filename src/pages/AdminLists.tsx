@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom'
 import HoldButton from '../components/admin/HoldButton'
 import { useStack } from '../components/admin/useStack'
 import ModeSwitch from '../components/signup/ModeSwitch'
-import { canManage, currentRole } from '../data/admin'
+import { canManage, useRole } from '../data/admin'
 import { adminEvents, type AdminEvent } from '../data/adminEvents'
+import { messageOf } from '../data/api'
 import { longDate, shortDate } from '../data/events'
 import {
   deleteRegistration,
@@ -33,7 +34,8 @@ function exportCsv(event: AdminEvent, list: StoredRegistration[]) {
     const guests = r.mode === 'lista' ? r.guests.map((g) => ['lista', '', '', g.firstName, g.lastName, ref, '', r.createdAt]) : []
     return [own, ...guests]
   })
-  const cell = (v: string) => `"${v.replaceAll('"', '""')}"`
+  // i nomi li scrive chiunque: un apostrofo davanti a = + - @ evita che Excel li esegua come formule
+  const cell = (v: string) => `"${v.replace(/^(?=[=+\-@\t\r])/, "'").replaceAll('"', '""')}"`
   const csv = '\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(';')).join('\r\n')
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -58,7 +60,18 @@ export default function AdminLists() {
   const view = useView()
   const events = useMemo(() => adminEvents(view), [view])
   const [all, setAll] = useState<StoredRegistration[] | null>(null)
-  const load = useCallback(() => getRegistrations().then(setAll), [])
+  const [error, setError] = useState('')
+  const load = useCallback(
+    () =>
+      getRegistrations().then(
+        (list) => {
+          setAll(list)
+          setError('')
+        },
+        (err) => setError(messageOf(err)),
+      ),
+    [],
+  )
   useEffect(() => {
     load()
   }, [load])
@@ -76,7 +89,7 @@ export default function AdminLists() {
             <li key={e.slug}>
               <button type="button" data-row={e.slug} aria-current={e.slug === current} onClick={() => open(e.slug)}>
                 <b>{e.venue ?? e.name} <span>{e.date ? shortDate(e.date) : 'data in arrivo'}</span></b>
-                <small>{all ? summary(of(e.slug)) : 'Carico…'}</small>
+                <small>{all ? summary(of(e.slug)) : error ? 'Non disponibile' : 'Carico…'}</small>
               </button>
             </li>
           ))}
@@ -90,6 +103,11 @@ export default function AdminLists() {
       <meta name="robots" content="noindex, nofollow" />
       <Link to="/admin" className="cms__up"><span aria-hidden="true">←</span> Area riservata</Link>
       <div className="cms__title"><h1>Liste eventi</h1></div>
+      {error && (
+        <p className="sf__error regs__error" role="alert">
+          {error} <button type="button" className="admin__out" onClick={load}>Riprova</button>
+        </p>
+      )}
 
       {event ? (
         <div className="editor" ref={root} data-open={!!opened}>
@@ -99,7 +117,7 @@ export default function AdminLists() {
           </div>
           <div className="editor__panes">
             {/* key: cambiando serata ricerca e filtro ripartono da zero */}
-            <EventList key={event.slug} event={event} regs={all && of(event.slug)} onBack={close} onChange={load} />
+            <EventList key={event.slug} event={event} regs={all && of(event.slug)} failed={!!error} onBack={close} onChange={load} onError={setError} />
           </div>
         </div>
       ) : (
@@ -111,8 +129,17 @@ export default function AdminLists() {
 
 type Filter = 'tutti' | 'lista' | 'tavolo'
 
-function EventList({ event, regs, onBack, onChange }: { event: AdminEvent; regs: StoredRegistration[] | null; onBack: () => void; onChange: () => void }) {
-  const manage = canManage(currentRole())
+type ListProps = {
+  event: AdminEvent
+  regs: StoredRegistration[] | null
+  failed: boolean
+  onBack: () => void
+  onChange: () => Promise<void>
+  onError: (message: string) => void
+}
+
+function EventList({ event, regs, failed, onBack, onChange, onError }: ListProps) {
+  const manage = canManage(useRole())
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('tutti')
   const [adding, setAdding] = useState(false)
@@ -130,7 +157,18 @@ function EventList({ event, regs, onBack, onChange }: { event: AdminEvent; regs:
   async function addSamples() {
     setAdding(true)
     await Promise.all(SAMPLE.map((s) => submitRegistration({ ...s, eventSlug: event.slug })))
-    onChange()
+    await onChange()
+    setAdding(false)
+  }
+
+  async function remove(id: string) {
+    try {
+      await deleteRegistration(id)
+      await onChange()
+    } catch (err) {
+      await onChange()
+      onError(messageOf(err))
+    }
   }
 
   return (
@@ -144,11 +182,12 @@ function EventList({ event, regs, onBack, onChange }: { event: AdminEvent; regs:
       </header>
 
       {!regs ? (
-        <p className="admin__empty">Carico…</p>
+        <p className="admin__empty">{failed ? 'Iscrizioni non disponibili.' : 'Carico…'}</p>
       ) : !list.length ? (
         <div className="regs__none">
           <p>{event.upcoming ? 'Ancora nessuna iscrizione per questa serata.' : 'Per questa serata non ci sono iscrizioni.'}</p>
-          {manage && event.upcoming && (
+          {/* finirebbero nel database vero: solo sul PC */}
+          {import.meta.env.DEV && manage && event.upcoming && (
             <button type="button" className="btn" disabled={adding} onClick={addSamples}>{adding ? 'Aggiungo…' : 'Aggiungi iscrizioni di prova'}</button>
           )}
         </div>
@@ -177,7 +216,7 @@ function EventList({ event, regs, onBack, onChange }: { event: AdminEvent; regs:
 
           {shown.length ? (
             <ul className="regs__list">
-              {shown.map((r) => <li key={r.id}><Entry r={r} onDelete={manage ? () => deleteRegistration(r.id).then(onChange) : undefined} /></li>)}
+              {shown.map((r) => <li key={r.id}><Entry r={r} onDelete={manage ? () => remove(r.id) : undefined} /></li>)}
             </ul>
           ) : (
             <p className="admin__empty">{query.trim() ? `Nessun risultato per “${query.trim()}”.` : filter === 'lista' ? 'Nessuno in lista.' : 'Nessun tavolo.'}</p>

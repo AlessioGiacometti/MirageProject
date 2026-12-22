@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import { adminCall } from './admin'
+import { call } from './api'
 import { DEFAULT_SITE } from './defaults'
 import { driveFolderUrl, slugify, spread, todayIso } from './events'
 
 /**
  * Tutti i contenuti del sito che si gestiscono da /admin/contenuti.
- * Stessa forma delle tabelle in DATABASE.md: con il VPS arriveranno dall'API.
+ * Stanno nel database (server/db.ts) e arrivano dall'API.
  */
 
 export type Venue = {
@@ -84,34 +86,18 @@ export type SiteContent = {
 
 /* ---------- archivio ---------- */
 
-const KEY = 'mirage:site'
+/** VITE_SIGNUP=off: sito senza server (GitHub Pages). Valgono i contenuti di partenza e il form è chiuso */
+const NO_SERVER = import.meta.env.VITE_SIGNUP === 'off'
 
-/**
- * PROVVISORIO: i contenuti modificati stanno solo in questo browser
- * (localStorage). Finché non c'è niente di salvato valgono quelli di partenza
- * scritti in `defaults.ts`. Con il VPS: GET /api/site.
- */
-function load(): SiteContent {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { v: number; site: SiteContent } | null
-    if (saved?.v === 1) return { ...DEFAULT_SITE, ...saved.site, settings: { ...DEFAULT_SITE.settings, ...saved.site.settings } }
-  } catch {
-    // dati rovinati: si riparte da quelli di partenza
-  }
-  return DEFAULT_SITE
-}
-
-let current = load()
+// finché il server non risponde (o se non risponde) si vedono i contenuti di partenza
+let current = DEFAULT_SITE
+/** Versione dei contenuti aperti in Gestione contenuti; null = quelli pubblici, senza bozze: non si salvano */
+let revision: number | null = null
 const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((l) => l())
-
-// sito aperto in un'altra scheda: si aggiorna da solo quando salvi in admin
-addEventListener('storage', (e) => {
-  if (e.key !== KEY) return
-  current = load()
-  emit()
-})
-
+const show = (site: SiteContent) => {
+  current = site
+  listeners.forEach((l) => l())
+}
 const subscribe = (l: () => void) => {
   listeners.add(l)
   return () => listeners.delete(l)
@@ -120,42 +106,31 @@ const subscribe = (l: () => void) => {
 /** I contenuti attuali; il componente si aggiorna quando cambiano */
 export const useSite = () => useSyncExternalStore(subscribe, () => current)
 
-/**
- * Salva tutti i contenuti. Con il VPS ogni pagina dell'admin chiamerà la sua
- * rotta (PUT /api/admin/events/:slug, /home, /settings...), vedi DATABASE.md.
- */
+/** I contenuti che vede chiunque */
+export async function loadSite(): Promise<void> {
+  if (NO_SERVER) return
+  const { site } = await call<{ site: SiteContent }>('GET', '/api/site')
+  // nel frattempo l'admin può aver aperto quelli completi
+  if (revision === null) show(site)
+}
+
+/** Tutti i contenuti, bozze comprese (password admin) */
+export async function loadAdminSite(): Promise<void> {
+  const all = await adminCall<{ site: SiteContent; revision: number }>('GET', '/api/admin/site')
+  revision = all.revision
+  show(all.site)
+}
+
+/** Salva tutti i contenuti: da subito valgono per tutti. Se non riesce lancia ApiError */
 export async function saveSite(next: SiteContent): Promise<void> {
-  current = next
-  localStorage.setItem(KEY, JSON.stringify({ v: 1, site: next }))
-  emit()
+  if (revision === null) throw new Error('Contenuti completi non ancora caricati')
+  revision = (await adminCall<{ revision: number }>('PUT', '/api/admin/site', { site: next, revision })).revision
+  show(next)
 }
 
-/** Butta via le modifiche fatte in questo browser */
-export async function resetSite(): Promise<void> {
-  localStorage.removeItem(KEY)
-  current = DEFAULT_SITE
-  emit()
-}
-
-export const hasLocalChanges = () => localStorage.getItem(KEY) !== null
-
-/**
- * Elenco delle foto di una cartella Drive. Oggi lo fa il server di test
- * (vite.config.ts), con il VPS lo farà l'API: Drive non risponde direttamente
- * al browser.
- */
-export async function fetchDrivePhotos(folderId: string): Promise<string[]> {
-  let res: Response
-  try {
-    res = await fetch(`/api/drive-folder?id=${encodeURIComponent(folderId)}`)
-  } catch {
-    throw new Error('Server non raggiungibile.')
-  }
-  if (!res.headers.get('content-type')?.includes('json')) throw new Error('Per ora funziona solo con il server di test acceso (npm run dev).')
-  const body = (await res.json()) as { photos?: string[]; error?: string }
-  if (!res.ok || !body.photos) throw new Error(body.error ?? 'Drive non ha risposto.')
-  return body.photos
-}
+/** Elenco delle foto di una cartella Drive: lo chiede il server, Drive non risponde direttamente al browser */
+export const fetchDrivePhotos = async (folderId: string) =>
+  (await adminCall<{ photos: string[] }>('GET', `/api/admin/drive-folder?id=${encodeURIComponent(folderId)}`)).photos
 
 /** Slug nuovo e libero: "2027-01-22-qubo" */
 export function newSlug(site: SiteContent, ev: Pick<SiteEvent, 'date' | 'name'>, venueName: string) {
@@ -259,12 +234,9 @@ export const timelinePhotos = (e: Pick<SiteEvent, 'slug' | 'photos'>, home: Home
   return chosen ? chosen.filter((id) => e.photos.includes(id)) : spread(e.photos, 3)
 }
 
-/** VITE_SIGNUP=off chiude il form ovunque: si usa dove le iscrizioni non arriverebbero a nessuno (GitHub Pages) */
-const SIGNUP_OFF = import.meta.env.VITE_SIGNUP === 'off'
-
 /** Il form è aperto? */
 export const signupAvailable = (ev: ShownEvent | null, s: SignupSettings, now = new Date()) => {
-  if (SIGNUP_OFF || !ev?.signupOpen || !ev.date || (!s.lista && !s.tavolo)) return false
+  if (NO_SERVER || !ev?.signupOpen || !ev.date || (!s.lista && !s.tavolo)) return false
   const until = new Date(ev.signupUntil || `${ev.date}T${ev.doors || '23:59'}`)
   return now < until
 }

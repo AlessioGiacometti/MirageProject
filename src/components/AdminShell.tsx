@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import BackLink from './BackLink'
-import { currentRole } from '../data/admin'
+import { logout, useRole } from '../data/admin'
 
 type Props = {
   title: string
@@ -11,6 +11,7 @@ type Props = {
 
 /** Cornice comune delle pagine dell'area riservata */
 export default function AdminShell({ title, back = { to: '/admin', label: 'Area riservata' }, children }: Props) {
+  const role = useRole()
   return (
     <div className="admin">
       <title>{`${title} - Area riservata - Mirage`}</title>
@@ -20,7 +21,8 @@ export default function AdminShell({ title, back = { to: '/admin', label: 'Area 
         {back ? <BackLink to={back.to}>{back.label}</BackLink> : <p className="admin__label">Area riservata</p>}
         <h1>{title}</h1>
         <p className="admin__role">
-          Accesso: <b>{currentRole()}</b> - provvisorio, ancora senza password
+          Accesso: <b>{role}</b>
+          <button type="button" className="admin__out" onClick={() => logout().catch(() => alert('Non sono riuscito a farti uscire: il server non risponde. Riprova.'))}>Esci</button>
         </p>
       </header>
 

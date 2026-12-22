@@ -1,5 +1,8 @@
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { canManage, currentRole } from '../data/admin'
+import { canManage, useRole } from '../data/admin'
+import { messageOf } from '../data/api'
+import { loadAdminSite } from '../data/site'
 
 const BASE = '/admin/contenuti'
 const TABS = [
@@ -15,6 +18,14 @@ const TABS = [
  */
 export default function AdminContent() {
   const { pathname } = useLocation()
+  const manage = canManage(useRole())
+  // le pagine copiano i contenuti quando si aprono: prima devono esserci quelli completi, bozze comprese
+  const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading')
+  const load = useCallback(() => loadAdminSite().then(() => setState('ready'), (err) => setState({ error: messageOf(err) })), [])
+  useEffect(() => {
+    if (manage) load()
+  }, [manage, load])
+
   const at = Math.max(0, TABS.findIndex((t) => pathname.startsWith(`${BASE}/${t.to}`)))
   const n = TABS.length
   // un solo "indietro": dalla serata all'elenco, dalle schede all'area riservata
@@ -24,7 +35,7 @@ export default function AdminContent() {
   return (
     <div className="admin cms">
       <meta name="robots" content="noindex, nofollow" />
-      {canManage(currentRole()) ? (
+      {manage ? (
         <>
           <div className="cms__bar">
             <Link to={up.to} className="cms__up"><span aria-hidden="true">←</span> {up.label}</Link>
@@ -37,7 +48,15 @@ export default function AdminContent() {
               </div>
             </nav>
           </div>
-          <Outlet />
+          {state === 'ready' ? (
+            <Outlet />
+          ) : state === 'loading' ? (
+            <p className="admin__empty">Carico…</p>
+          ) : (
+            <p className="sf__error cms__error" role="alert">
+              {state.error} <button type="button" className="admin__out" onClick={load}>Riprova</button>
+            </p>
+          )}
         </>
       ) : (
         <p className="admin__empty">Per questa pagina serve la password admin.</p>

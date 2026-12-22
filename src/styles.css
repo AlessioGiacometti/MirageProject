@@ -324,6 +324,10 @@ h1, h2 { font-family: var(--serif); letter-spacing: -0.02em; line-height: 1; }
 .admin h1 { margin: 6px 0 10px; font-size: clamp(3.4rem, 2rem + 6vw, 7rem); line-height: 0.9; }
 .admin__role { color: var(--mute); font-size: 0.8125rem; }
 .admin__role b { color: var(--bone); font-weight: 500; }
+.admin__out { min-height: 44px; margin-left: 10px; padding: 0 4px; color: var(--orange); text-decoration: underline; text-underline-offset: 3px; }
+.login { max-width: 420px; margin-top: 32px; }
+.cms__error { margin-top: 32px; }
+.regs__error { margin-bottom: 16px; }
 
 .admin__empty { padding: 40px 0; color: var(--mute); }
 
@@ -543,6 +547,8 @@ a.admin__choice:hover::after { translate: 6px 0; }
 .savebar[data-saved='true'] p { min-height: 40px; padding-right: 16px; color: var(--orange); }
 .savebar button { min-height: 44px; padding: 0 16px; border-radius: 99px; white-space: nowrap; }
 .savebar button:hover { color: var(--orange); }
+.savebar:has(.savebar__bad) { width: min(620px, calc(100% - 24px)); border-color: var(--orange); border-radius: 22px; }
+.savebar .savebar__bad { flex: 1; padding-block: 8px; white-space: normal; line-height: 1.4; }
 .savebar .savebar__go, .savebar .savebar__go:hover { background: var(--orange); color: var(--black); }
 
 /* provini: le foto scelte si cerchiano */
@@ -591,6 +597,16 @@ a.admin__choice:hover::after { translate: 6px 0; }
 }
 
 .notfound { min-height: 80svh; }
+.privacy { max-width: calc(68ch + 2 * var(--pad)); padding: 130px var(--pad) 100px; }
+.privacy h1 { margin-bottom: 28px; font-size: clamp(3.4rem, 2rem + 6vw, 7rem); line-height: 0.9; }
+.privacy h2 { margin: 40px 0 12px; font-size: 1.9rem; }
+.privacy p, .privacy li { line-height: 1.65; }
+.privacy p + p { margin-top: 12px; }
+.privacy ul { margin-bottom: 12px; padding-left: 1.2em; list-style: disc; }
+.privacy a { color: var(--orange); }
+.privacy mark { background: rgb(255 90 31 / 0.18); color: var(--orange); }
+.privacy .privacy__draft { margin-bottom: 20px; padding: 14px 16px; border: 1px solid var(--orange); color: var(--orange); }
+.privacy .privacy__date { margin-top: 40px; color: var(--mute); font-size: 0.8125rem; }
 .notfound p { margin: 24px 0; max-width: 40ch; }
 
 @media (min-width: 900px) {

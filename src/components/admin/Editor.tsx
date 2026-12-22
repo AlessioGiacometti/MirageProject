@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import SaveBar from './SaveBar'
 import { useStack } from './useStack'
+import { messageOf } from '../../data/api'
 
 export type Section = {
   id: string
@@ -41,6 +42,9 @@ export default function Editor({ sections, dirty, createLabel, onUndo, onSave, t
   const { root, opened, current, open, close } = useStack<HTMLFormElement>('s', sections.map((s) => s.id))
   const created = !!(useLocation().state as { created?: boolean } | null)?.created
   const [error, setError] = useState<SaveError | null>(null)
+  /** Non si è salvato, ma non per colpa di un campo: server spento, qualcun altro ha salvato… */
+  const [failed, setFailed] = useState('')
+  const saving = useRef(false)
   const [saved, setSaved] = useState(created)
 
   useEffect(() => {
@@ -51,7 +55,9 @@ export default function Editor({ sections, dirty, createLabel, onUndo, onSave, t
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (saving.current) return
     setError(null)
+    setFailed('')
     // un campo sbagliato può stare in una sezione chiusa: prima la si apre, poi il browser spiega cosa non va
     const bad = root.current!.querySelector<HTMLInputElement>('input:invalid, select:invalid, textarea:invalid')
     if (bad) {
@@ -61,11 +67,18 @@ export default function Editor({ sections, dirty, createLabel, onUndo, onSave, t
       setTimeout(() => bad.reportValidity(), 80)
       return
     }
-    const problem = await onSave()
-    if (problem) {
-      setError(problem)
-      open(problem.section)
-    } else setSaved(true)
+    saving.current = true
+    try {
+      const problem = await onSave()
+      if (problem) {
+        setError(problem)
+        open(problem.section)
+      } else setSaved(true)
+    } catch (err) {
+      setFailed(messageOf(err))
+    } finally {
+      saving.current = false
+    }
   }
 
   return (
@@ -104,7 +117,7 @@ export default function Editor({ sections, dirty, createLabel, onUndo, onSave, t
         ))}
       </div>
 
-      <SaveBar dirty={dirty} saved={saved} createLabel={createLabel} onUndo={() => { setError(null); onUndo() }} />
+      <SaveBar dirty={dirty} saved={saved} failed={failed} createLabel={createLabel} onUndo={() => { setError(null); setFailed(''); onUndo() }} />
     </form>
   )
 }

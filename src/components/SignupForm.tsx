@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import SignupReceipt from './SignupReceipt'
 import ModeSwitch from './signup/ModeSwitch'
 import PeoplePicker from './signup/PeoplePicker'
@@ -116,7 +117,7 @@ export default function SignupForm({ event }: { event: ShownEvent }) {
 
       {error && <p className="sf__error" role="alert">{error}</p>}
       <SendButton status={status}>{mode === 'lista' ? 'Mettimi in lista' : 'Richiedi il tavolo'}</SendButton>
-      <p className="sf__privacy">Inviando accetti l'informativa privacy.</p>
+      <p className="sf__privacy">Inviando confermi di aver letto l'<Link to="/privacy" target="_blank">informativa privacy</Link>.</p>
     </form>
   )
 }

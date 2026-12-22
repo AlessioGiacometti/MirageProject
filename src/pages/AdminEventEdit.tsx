@@ -6,6 +6,7 @@ import Editor, { type SaveError, type Section } from '../components/admin/Editor
 import HoldButton from '../components/admin/HoldButton'
 import PhotoPicker from '../components/admin/PhotoPicker'
 import { Toggle } from '../components/admin/Form'
+import { messageOf } from '../data/api'
 import { dayMonth, driveFolderUrl, parseDriveFolder, shortDate, slugify } from '../data/events'
 import {
   blankEvent,
@@ -90,7 +91,7 @@ function EventEditor({ original }: { original: SiteEvent | null }) {
       set({ photos, coverId: photos.includes(ev.coverId) ? ev.coverId : '' })
       setSync({ kind: 'ok', n: photos.length })
     } catch (err) {
-      setSync({ kind: 'error', message: (err as Error).message })
+      setSync({ kind: 'error', message: messageOf(err) })
     }
   }
 
@@ -132,9 +133,14 @@ function EventEditor({ original }: { original: SiteEvent | null }) {
     setVenues(nextVenues)
   }
 
+  const [stuck, setStuck] = useState('')
   async function remove() {
     if (!original) return
-    await saveSite({ ...site, events: site.events.filter((e) => e.slug !== original.slug) })
+    try {
+      await saveSite({ ...site, events: site.events.filter((e) => e.slug !== original.slug) })
+    } catch (err) {
+      return setStuck(messageOf(err))
+    }
     navigate('/admin/contenuti/serate', { replace: true })
   }
 
@@ -363,7 +369,7 @@ function EventEditor({ original }: { original: SiteEvent | null }) {
           original && (
             <div className="editor__danger">
               <HoldButton onHold={remove}>Tieni premuto per eliminare</HoldButton>
-              <p className="ed__hint">Le iscrizioni restano nelle liste, ma non saranno più collegate.</p>
+              {stuck ? <p className="ed__error" role="alert">{stuck}</p> : <p className="ed__hint">Se la serata ha iscrizioni vanno prima eliminate da Liste eventi.</p>}
             </div>
           )
         }

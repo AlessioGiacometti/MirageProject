@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 
-type Props = { dirty: boolean; saved: boolean; createLabel?: string; onUndo: () => void }
+type Props = { dirty: boolean; saved: boolean; failed: string; createLabel?: string; onUndo: () => void }
 
 const EASE = [0.23, 1, 0.32, 1] as const
 
@@ -10,7 +10,7 @@ const EASE = [0.23, 1, 0.32, 1] as const
  * solo se c'è qualcosa da salvare, poi dice "Salvato" e se ne va.
  * Va dentro un <form>: Salva lo invia.
  */
-export default function SaveBar({ dirty, saved, createLabel, onUndo }: Props) {
+export default function SaveBar({ dirty, saved, failed, createLabel, onUndo }: Props) {
   // con modifiche non salvate si chiede conferma, sia chiudendo la scheda sia seguendo un link del sito
   useEffect(() => {
     if (!dirty) return
@@ -45,7 +45,7 @@ export default function SaveBar({ dirty, saved, createLabel, onUndo }: Props) {
         >
           {pending ? (
             <>
-              <p>{createLabel ? 'Non ancora creata' : 'Da salvare'}</p>
+              {failed ? <p className="savebar__bad" role="alert">Non salvato. {failed}</p> : <p>{createLabel ? 'Non ancora creata' : 'Da salvare'}</p>}
               {!createLabel && <button type="button" onClick={onUndo}>Annulla</button>}
               <button type="submit" className="savebar__go">{createLabel ?? 'Salva'}</button>
             </>
